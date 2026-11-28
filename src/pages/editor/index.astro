@@ -21,19 +21,10 @@ import Layout from '../../layouts/Layout.astro';
             <div id="loading" class="loading-state">LOADING DOCS...</div>
             <div id="errorBox" class="error-box" style="display: none;"></div>
 
-            <!-- アカウント別フィルターバー -->
-            <div id="dashFilterBar" class="dash-filter-bar" style="display: none;">
-                <span class="dash-filter-label">ACCOUNT:</span>
-                <div id="dashFilterTabs" class="dash-filter-tabs"></div>
-            </div>
-
             <div id="specList" class="spec-list" style="display: none;"></div>
             <div id="emptyState" class="empty-state" style="display: none;">
                 <p>保存されたDocsはまだありません。</p>
                 <a href="/editor/edit" class="btn-primary" style="margin-top: 1rem; display: inline-block;">最初のDocを作成</a>
-            </div>
-            <div id="emptyFilterState" class="empty-state" style="display: none;">
-                <p>このアカウントのDocsはまだありません。</p>
             </div>
         </section>
     </div>
@@ -55,7 +46,6 @@ import Layout from '../../layouts/Layout.astro';
         if (name) {
             dashUserBadge.innerHTML = `
                 <span class="user-pill"><span class="user-dot"></span>AUTHENTICATED: <strong>${name}</strong></span>
-                <span class="user-sub">※このアカウント名義のDocsのみ編集・削除可能です</span>
             `;
             dashUserBadge.style.display = 'flex';
         }
@@ -88,36 +78,6 @@ import Layout from '../../layouts/Layout.astro';
     const errorBox = document.getElementById('errorBox');
     const specListEl = document.getElementById('specList');
     const emptyStateEl = document.getElementById('emptyState');
-    const emptyFilterStateEl = document.getElementById('emptyFilterState');
-    const dashFilterBar = document.getElementById('dashFilterBar');
-    const dashFilterTabs = document.getElementById('dashFilterTabs');
-
-    let currentFilter = 'all';
-
-    function filterDashboardDocs() {
-        const cards = document.querySelectorAll<HTMLElement>('.spec-card');
-        let visibleCount = 0;
-        const myName = (currentUser?.username || currentUser?.name || '').toLowerCase();
-
-        cards.forEach(card => {
-            const author = (card.getAttribute('data-author') || '').toLowerCase();
-            let show = false;
-            if (currentFilter === 'all') {
-                show = true;
-            } else if (currentFilter === 'mine') {
-                show = Boolean(myName && canEditSpec(author, myName));
-            } else {
-                show = author === currentFilter;
-            }
-
-            card.style.display = show ? 'block' : 'none';
-            if (show) visibleCount++;
-        });
-
-        if (emptyFilterStateEl) {
-            emptyFilterStateEl.style.display = (visibleCount === 0 && cards.length > 0) ? 'block' : 'none';
-        }
-    }
 
     async function load() {
         if (!loadingEl || !specListEl || !emptyStateEl || !errorBox) return;
@@ -125,8 +85,6 @@ import Layout from '../../layouts/Layout.astro';
         loadingEl.style.display = 'block';
         specListEl.style.display = 'none';
         emptyStateEl.style.display = 'none';
-        if (emptyFilterStateEl) emptyFilterStateEl.style.display = 'none';
-        if (dashFilterBar) dashFilterBar.style.display = 'none';
         errorBox.style.display = 'none';
 
         try {
@@ -154,75 +112,10 @@ import Layout from '../../layouts/Layout.astro';
             specListEl.innerHTML = '';
             specListEl.style.display = 'flex';
 
-            // Author counts
-            const authorCounts: Record<string, { name: string; count: number }> = {};
-            specs.forEach(spec => {
-                const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
-                const normAuthor = normalizeAuthorId(slugOwner);
-                if (!authorCounts[normAuthor]) {
-                    authorCounts[normAuthor] = { name: slugOwner, count: 0 };
-                }
-                authorCounts[normAuthor].count++;
-            });
-
-            // Build filter tabs
-            if (dashFilterTabs && dashFilterBar) {
-                dashFilterTabs.innerHTML = '';
-                dashFilterBar.style.display = 'flex';
-
-                const allBtn = document.createElement('button');
-                allBtn.setAttribute('data-filter', 'all');
-                allBtn.className = `dash-tab ${currentFilter === 'all' ? 'active' : ''}`;
-                allBtn.textContent = `ALL (${specs.length})`;
-                allBtn.addEventListener('click', () => {
-                    currentFilter = 'all';
-                    updateTabActive();
-                    filterDashboardDocs();
-                });
-                dashFilterTabs.appendChild(allBtn);
-
-                const myNorm = normalizeAuthorId(currentUser?.username || currentUser?.name);
-                if (myNorm && authorCounts[myNorm]) {
-                    const mineBtn = document.createElement('button');
-                    mineBtn.setAttribute('data-filter', 'mine');
-                    mineBtn.className = `dash-tab ${currentFilter === 'mine' ? 'active' : ''}`;
-                    mineBtn.textContent = `MY DOCS (${authorCounts[myNorm].count})`;
-                    mineBtn.addEventListener('click', () => {
-                        currentFilter = 'mine';
-                        updateTabActive();
-                        filterDashboardDocs();
-                    });
-                    dashFilterTabs.appendChild(mineBtn);
-                }
-
-                for (const [key, info] of Object.entries(authorCounts)) {
-                    if (myNorm && key === myNorm) continue; // already shown in MY DOCS
-                    const tabBtn = document.createElement('button');
-                    tabBtn.setAttribute('data-filter', key);
-                    tabBtn.className = `dash-tab ${currentFilter === key ? 'active' : ''}`;
-                    tabBtn.textContent = `${info.name} (${info.count})`;
-                    tabBtn.addEventListener('click', () => {
-                        currentFilter = key;
-                        updateTabActive();
-                        filterDashboardDocs();
-                    });
-                    dashFilterTabs.appendChild(tabBtn);
-                }
-            }
-
-            function updateTabActive() {
-                const tabs = dashFilterTabs?.querySelectorAll('.dash-tab') || [];
-                tabs.forEach(t => {
-                    t.classList.toggle('active', t.getAttribute('data-filter') === currentFilter);
-                });
-            }
-
             specs.forEach(spec => {
                 const card = document.createElement('div');
                 card.className = 'spec-card';
                 const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
-                const normAuthor = normalizeAuthorId(slugOwner);
-                card.setAttribute('data-author', normAuthor);
 
                 const isMembers = spec.visibility === 'members';
                 const visBadge = isMembers
@@ -239,7 +132,6 @@ import Layout from '../../layouts/Layout.astro';
                     `
                     : `
                         <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
-                        <span class="btn-sm btn-locked" title="「${slugOwner}」アカウント名義の記事のため、現在のアカウントでは編集できません">🔒 LOCKED (${slugOwner})</span>
                     `;
 
                 card.innerHTML = `
@@ -258,7 +150,7 @@ import Layout from '../../layouts/Layout.astro';
                     <p class="spec-card-desc">${spec.description || 'No description'}</p>
                     <div class="spec-footer">
                         <span>Slug: <code>/docs/view?slug=${encodeURIComponent(spec.slug)}</code></span>
-                        <span>Author: <strong>${slugOwner}</strong></span>
+                        <span>Author: <strong>${spec.author || slugOwner}</strong></span>
                     </div>
                 `;
                 specListEl.appendChild(card);
@@ -292,8 +184,6 @@ import Layout from '../../layouts/Layout.astro';
                     }
                 });
             });
-
-            filterDashboardDocs();
 
         } catch (err: any) {
             if (loadingEl) loadingEl.style.display = 'none';
@@ -499,17 +389,6 @@ import Layout from '../../layouts/Layout.astro';
     background: #e5e7eb;
 }
 
-.btn-locked {
-    background: #f9fafb;
-    color: #9ca3af;
-    border-color: #e5e7eb;
-    cursor: not-allowed;
-    user-select: none;
-    font-size: 0.72rem;
-    font-weight: 700;
-    opacity: 0.8;
-}
-
 .dash-user-badge {
     margin-top: 0.85rem;
     display: inline-flex;
@@ -538,11 +417,6 @@ import Layout from '../../layouts/Layout.astro';
     height: 6px;
     border-radius: 50%;
     background: #10b981;
-}
-
-.user-sub {
-    font-size: 0.75rem;
-    color: var(--text-muted);
 }
 
 .btn-danger {
@@ -579,55 +453,6 @@ import Layout from '../../layouts/Layout.astro';
     border-top: 1px solid #e5e7eb;
     padding-top: 1rem;
     margin-top: 0.5rem;
-}
-
-.dash-filter-bar {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 2rem;
-    flex-wrap: wrap;
-    border-bottom: 1px solid var(--grid-color);
-    padding-bottom: 1.25rem;
-}
-
-.dash-filter-label {
-    font-family: var(--font-en);
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    color: var(--text-muted);
-}
-
-.dash-filter-tabs {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-
-.dash-tab {
-    background: transparent;
-    border: 1px solid var(--grid-color);
-    color: var(--text-muted);
-    font-family: var(--font-en);
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    padding: 6px 14px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border-radius: 2px;
-}
-
-.dash-tab:hover {
-    color: var(--text-color);
-    border-color: var(--border-color);
-}
-
-.dash-tab.active {
-    background: var(--text-color);
-    color: var(--bg-color);
-    border-color: var(--text-color);
 }
 
 .loading-state, .empty-state, .error-box {
