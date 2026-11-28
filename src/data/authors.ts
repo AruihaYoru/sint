@@ -17,6 +17,14 @@ export const defaultAuthors: Record<string, Author> = {
         specialties: ["language", "NumberTheory(Novice)", "Study", "Engineering(apprentice)"],
         nationality: "JP"
     },
+    ofuneko: {
+        id: "ofuneko",
+        name: "Ofuneko",
+        github: "https://github.com/Ofuneko",
+        role: "Researcher",
+        specialties: [],
+        nationality: "JP"
+    },
     okawa: {
         id: "okawa",
         name: "Kohei Okawa",
@@ -65,16 +73,101 @@ export async function loadAuthorsFromApi(): Promise<Record<string, Author>> {
     return authors;
 }
 
-// モジュール読み込み時に非同期初期化をキック（トップレベルawait非対応環境でも非同期解決）
-loadAuthorsFromApi().catch(() => {});
+// クライアントサイドでのみモジュール読み込み時に非同期同期を実行
+if (typeof window !== 'undefined') {
+    loadAuthorsFromApi().catch(() => {});
+}
+
+export function normalizeAuthorId(idOrAuthor: string | Author | any): string {
+    if (!idOrAuthor) return 'unknown';
+    if (typeof idOrAuthor === 'object') {
+        if (idOrAuthor.id) return normalizeAuthorId(idOrAuthor.id);
+        if (idOrAuthor.username) return normalizeAuthorId(idOrAuthor.username);
+        if (idOrAuthor.name) return normalizeAuthorId(idOrAuthor.name);
+    }
+    const raw = String(idOrAuthor).trim();
+    if (/aruiha/i.test(raw)) return 'aruihayoru';
+    if (/ofuneko/i.test(raw)) return 'ofuneko';
+    if (/okawa/i.test(raw)) return 'okawa';
+
+    const lower = raw.toLowerCase();
+    if (authors[lower]) return lower;
+
+    // Name match
+    for (const [key, a] of Object.entries(authors)) {
+        if (a.name.toLowerCase() === lower || a.id.toLowerCase() === lower) {
+            return key;
+        }
+    }
+
+    return lower.replace(/\s+/g, '-');
+}
 
 export function getAuthor(id: string): Author {
-    const key = (id || '').toLowerCase();
-    return authors[key] || {
-        id,
-        name: id,
+    const norm = normalizeAuthorId(id);
+    if (authors[norm]) return authors[norm];
+
+    const raw = String(id || '').trim();
+    return {
+        id: norm,
+        name: raw || 'Contributor',
         role: "Contributor",
         specialties: [],
         nationality: "Unknown"
     };
+}
+
+/**
+ * メンバーカード用シーケンス番号（AruihaYoruは0000、他は連番）
+ */
+export function getMemberSequenceId(usernameOrName?: string, explicitMemberId?: string | number): string {
+    const raw = String(usernameOrName || '').trim();
+    if (/aruiha/i.test(raw)) {
+        return '0000';
+    }
+
+    if (explicitMemberId !== undefined && explicitMemberId !== null && String(explicitMemberId).trim() !== '') {
+        const strId = String(explicitMemberId).trim();
+        if (/^\d+$/.test(strId)) {
+            return strId.padStart(4, '0');
+        }
+    }
+
+    const norm = normalizeAuthorId(raw);
+    if (norm === 'aruihayoru') {
+        return '0000';
+    }
+    if (norm === 'ofuneko') {
+        return '0001';
+    }
+    if (norm === 'okawa') {
+        return '0002';
+    }
+
+    // 他の登録済み著者
+    const authorKeys = Object.keys(authors).filter(k => k !== 'aruihayoru');
+    const idx = authorKeys.indexOf(norm);
+    if (idx !== -1) {
+        return String(idx + 1).padStart(4, '0');
+    }
+
+    // 未知のアカウントに対する決定論的ハッシュ連番
+    let hash = 0;
+    for (let i = 0; i < raw.length; i++) {
+        hash = (hash * 31 + raw.charCodeAt(i)) & 0xffffffff;
+    }
+    const fallbackNum = (Math.abs(hash) % 9998) + 2;
+    return String(fallbackNum).padStart(4, '0');
+}
+
+export const getMemberId = getMemberSequenceId;
+
+/**
+ * 編集権限判定：記事の著者と現在ログイン中のアカウントが一致するか判定
+ */
+export function canEditSpec(specAuthor: string | undefined | null, currentUsernameOrName: string | undefined | null): boolean {
+    if (!specAuthor || !currentUsernameOrName) return false;
+    const authorNorm = normalizeAuthorId(specAuthor);
+    const userNorm = normalizeAuthorId(currentUsernameOrName);
+    return authorNorm === userNorm;
 }

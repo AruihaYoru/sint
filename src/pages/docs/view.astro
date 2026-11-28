@@ -74,6 +74,12 @@ import '../../styles/docs.css';
 <script>
     import { marked } from 'marked';
     import { fetchSpecBySlug, getToken, fetchAuthorByUsername } from '../../lib/api';
+    import { canEditSpec } from '../../data/authors';
+
+    let currentUser: any = null;
+    try {
+        currentUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
+    } catch (e) {}
 
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -98,11 +104,6 @@ import '../../styles/docs.css';
     const authorCardBio = document.getElementById('authorCardBio');
     const editSpecBtn = document.getElementById('editSpecBtn') as HTMLAnchorElement;
 
-    if (getToken() && slug && editSpecBtn) {
-        editSpecBtn.href = `/editor/edit?slug=${encodeURIComponent(slug)}`;
-        editSpecBtn.style.display = 'inline-block';
-    }
-
     if (!slug) {
         if (specTitleEl) specTitleEl.textContent = 'Docsが指定されていません';
         if (specBodyEl) specBodyEl.innerHTML = '<p>有効な slug パラメータが必要です。</p>';
@@ -112,6 +113,15 @@ import '../../styles/docs.css';
                 if (specTitleEl) specTitleEl.textContent = 'Docsが見つかりませんでした (404)';
                 if (specBodyEl) specBodyEl.innerHTML = '<p>指定されたDocsは存在しないか、削除された可能性があります。</p>';
                 return;
+            }
+
+            // 執筆者アカウントのみ編集ボタンを表示
+            const myName = currentUser?.name || currentUser?.username;
+            if (getToken() && editSpecBtn && canEditSpec(spec.author, myName)) {
+                editSpecBtn.href = `/editor/edit?slug=${encodeURIComponent(slug)}`;
+                editSpecBtn.style.display = 'inline-block';
+            } else if (editSpecBtn) {
+                editSpecBtn.style.display = 'none';
             }
 
             document.title = `SINT - ${spec.title}`;

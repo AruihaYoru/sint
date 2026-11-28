@@ -39,7 +39,7 @@
                         <span class="card-code">SINT</span>
                         <span class="card-sub">SCRATCH INSTITUTE OF NUMBER THEORY</span>
                     </div>
-                    <span class="card-spec">ID-1</span>
+                    <span class="card-spec" id="menuCardSpec">0000</span>
                 </div>
 
                 <div class="card-body">
@@ -78,6 +78,7 @@
 
 <script>
     import { getToken, clearToken, verifySession } from '../lib/api';
+    import { getMemberSequenceId } from '../data/authors';
 
     document.addEventListener('DOMContentLoaded', () => {
         const toggle = document.getElementById('nav-toggle');
@@ -108,6 +109,7 @@
         const guestCard = document.getElementById('menuGuestCard');
         const cardName = document.getElementById('menuCardName');
         const cardRole = document.getElementById('menuCardRole');
+        const cardSpec = document.getElementById('menuCardSpec');
         const cardMemberId = document.getElementById('menuCardMemberId');
         const logoutBtn = document.getElementById('menuLogoutBtn');
         const loginLink = document.getElementById('menuLoginLink') as HTMLAnchorElement | null;
@@ -117,6 +119,19 @@
                 import('../lib/attachnote.js').then(({ attachStickyNote }) => {
                     attachStickyNote(loggedInCard);
                 });
+            }
+        };
+
+        const applyUserData = (u: any) => {
+            if (!u) return;
+            const name = u.name || u.username;
+            if (name) {
+                if (cardName) cardName.textContent = name;
+                if (cardRole) cardRole.textContent = `${(u.roleTitle || u.role || 'MEMBER').toUpperCase()}`;
+                const memberNum = getMemberSequenceId(name, u.memberId);
+                if (cardSpec) cardSpec.textContent = memberNum;
+                if (cardMemberId) cardMemberId.textContent = memberNum;
+                checkAruihaSticky(name);
             }
         };
 
@@ -130,21 +145,12 @@
 
             try {
                 const cachedUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
-                const name = cachedUser.name || cachedUser.username;
-                if (name) {
-                    if (cardName) cardName.textContent = name;
-                    if (cardRole) cardRole.textContent = `${(cachedUser.roleTitle || cachedUser.role || 'MEMBER').toUpperCase()}`;
-                    if (cardMemberId && cachedUser.memberId) cardMemberId.textContent = cachedUser.memberId;
-                    checkAruihaSticky(name);
-                }
+                applyUserData(cachedUser);
             } catch (e) {}
 
             verifySession().then(({ valid, user }) => {
                 if (valid && user) {
-                    if (cardName) cardName.textContent = user.username;
-                    if (cardRole) cardRole.textContent = user.roleTitle ? user.roleTitle : (user.role || 'MEMBER').toUpperCase();
-                    if (cardMemberId && (user as any).memberId) cardMemberId.textContent = (user as any).memberId;
-                    checkAruihaSticky(user.username);
+                    applyUserData(user);
                     try {
                         localStorage.setItem('sint_user', JSON.stringify(user));
                     } catch (e) {}

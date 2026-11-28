@@ -37,8 +37,11 @@ import KatexLoader from '../../components/KatexLoader.astro';
 
                 <div class="form-group">
                     <label for="slug">SLUG (URL PATH) *</label>
-                    <input type="text" id="slug" placeholder="my-awesome-spec" required />
-                    <span class="help-text">URLになります: /docs/view?slug=<strong>my-awesome-spec</strong></span>
+                    <div class="slug-input-box" id="slugInputBox">
+                        <span class="slug-user-prefix" id="slugUserPrefix"></span>
+                        <input type="text" id="slug" placeholder="my-awesome-spec" required />
+                    </div>
+                    <span class="help-text">URLになります: /docs/view?slug=<strong id="slugHelpPreview"></strong></span>
                 </div>
 
                 <div class="form-group">
@@ -108,6 +111,14 @@ import KatexLoader from '../../components/KatexLoader.astro';
 <script>
     import { marked } from 'marked';
     import { getToken, fetchSpecBySlug, saveSpec, verifySession, fetchAuthors } from '../../lib/api';
+    import { canEditSpec } from '../../data/authors';
+
+    let currentUser: any = null;
+    try {
+        currentUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
+    } catch (e) {}
+
+    let loadedSpec: any = null;
 
     const token = getToken();
     if (!token) {
@@ -118,8 +129,15 @@ import KatexLoader from '../../components/KatexLoader.astro';
             if (!valid) {
                 alert('ログインセッションの有効期限が切れています。再ログインしてください。');
                 window.location.href = '/editor/login';
-            } else if (isNew && authorInput && !authorInput.value) {
-                authorInput.value = user?.name || user?.username || 'Ofuneko';
+            } else if (user) {
+                currentUser = user;
+                if (isNew && authorInput) {
+                    authorInput.value = user.name || user.username || 'Ofuneko';
+                    authorInput.readOnly = true;
+                    updateSlugPreview();
+                } else if (loadedSpec) {
+                    checkEditPermission(loadedSpec);
+                }
             }
         });
     }
@@ -152,6 +170,64 @@ import KatexLoader from '../../components/KatexLoader.astro';
     const saveBtn = document.getElementById('saveBtn') as HTMLButtonElement;
     const statusMsg = document.getElementById('statusMsg') as HTMLDivElement;
 
+    const slugUserPrefix = document.getElementById('slugUserPrefix');
+    const slugHelpPreview = document.getElementById('slugHelpPreview');
+
+    const updateSlugPreview = () => {
+        const myName = currentUser?.username || currentUser?.name || 'username';
+        if (isNew) {
+            if (slugUserPrefix) {
+                slugUserPrefix.textContent = `${myName}:`;
+                slugUserPrefix.style.display = 'inline-block';
+            }
+            const val = slugInput?.value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '-') || 'my-awesome-spec';
+            if (slugHelpPreview) {
+                slugHelpPreview.textContent = `${myName}:${val}`;
+            }
+        } else {
+            if (slugUserPrefix) slugUserPrefix.style.display = 'none';
+            if (slugHelpPreview) slugHelpPreview.textContent = editSlug || '';
+        }
+    };
+
+    slugInput?.addEventListener('input', updateSlugPreview);
+
+    if (isNew && authorInput) {
+        authorInput.value = currentUser?.name || currentUser?.username || 'Ofuneko';
+        authorInput.readOnly = true;
+        updateSlugPreview();
+    }
+
+    function checkEditPermission(spec: any) {
+        const myName = currentUser?.username || currentUser?.name;
+        const slugOwner = (spec.slug && spec.slug.includes(':'))
+            ? spec.slug.split(':')[0]
+            : (spec.author || 'Ofuneko');
+
+        const allowed = canEditSpec(slugOwner, myName);
+        if (!allowed) {
+            statusMsg.className = 'status-msg error';
+            statusMsg.innerHTML = `<strong>🔒 編集権限がありません</strong><br>このDocsは「<strong>${slugOwner}</strong>」アカウント名義の記事（?slug=${spec.slug}）です。作成者本人アカウント（${slugOwner}）でのみ編集・改訂・保存が可能です。`;
+            statusMsg.style.display = 'block';
+
+            specIdInput.disabled = true;
+            tagInput.disabled = true;
+            titleInput.disabled = true;
+            descInput.disabled = true;
+            authorInput.disabled = true;
+            dateInput.disabled = true;
+            contentInput.disabled = true;
+            if (visPublic) visPublic.disabled = true;
+            if (visMembers) visMembers.disabled = true;
+
+            saveBtn.disabled = true;
+            saveBtn.textContent = '🔒 READ ONLY (権限なし)';
+            saveBtn.style.opacity = '0.5';
+            saveBtn.style.cursor = 'not-allowed';
+            saveBtn.title = `作成者アカウント（${slugOwner}）のみ編集可能です`;
+        }
+    }
+
     const tabEdit = document.getElementById('tabEdit');
     const tabPreview = document.getElementById('tabPreview');
     const editPane = document.getElementById('editPane');
@@ -180,11 +256,13 @@ import KatexLoader from '../../components/KatexLoader.astro';
                 alert('Docsの取得に失敗しました');
                 return;
             }
+            loadedSpec = spec;
             specIdInput.value = spec.specId || '';
             tagInput.value = spec.tag || '';
             titleInput.value = spec.title || '';
             descInput.value = spec.description || '';
             authorInput.value = spec.author || '';
+            authorInput.readOnly = true;
             dateInput.value = spec.publishedDate || '';
             contentInput.value = spec.content || '';
             if (spec.visibility === 'members') {
@@ -192,6 +270,8 @@ import KatexLoader from '../../components/KatexLoader.astro';
             } else {
                 if (visPublic) visPublic.checked = true;
             }
+
+            checkEditPermission(spec);
         });
     }
 
@@ -302,14 +382,34 @@ import KatexLoader from '../../components/KatexLoader.astro';
     saveBtn?.addEventListener('click', async () => {
         statusMsg.style.display = 'none';
 
-        const slug = !isNew && editSlug
-            ? editSlug
-            : slugInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+        const myUsername = currentUser?.username || currentUser?.name || 'Ofuneko';
+
+        let slug: string;
+        if (!isNew && editSlug) {
+            slug = editSlug;
+            const slugOwner = editSlug.includes(':') ? editSlug.split(':')[0] : (loadedSpec?.author || 'Ofuneko');
+            if (!canEditSpec(slugOwner, myUsername)) {
+                alert(`このDocsは「${slugOwner}」アカウント名義の記事です。作成者アカウント以外は編集・保存できません。`);
+                return;
+            }
+        } else {
+            // New doc: enforce "username:title" format
+            let rawSlug = slugInput.value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '-');
+            if (rawSlug.startsWith(`${myUsername.toLowerCase()}:`)) {
+                slug = `${myUsername}:${rawSlug.slice(myUsername.length + 1)}`;
+            } else if (rawSlug.includes(':')) {
+                const parts = rawSlug.split(':');
+                slug = `${myUsername}:${parts.slice(1).join(':')}`;
+            } else {
+                slug = `${myUsername}:${rawSlug}`;
+            }
+        }
+
         const specId = specIdInput.value.trim();
         const tag = tagInput.value.trim();
         const title = titleInput.value.trim();
         const description = descInput.value.trim();
-        const author = authorInput.value.trim();
+        const author = myUsername;
         const publishedDate = dateInput.value.trim();
         const visibility = visMembers?.checked ? 'members' : 'public';
         const content = contentInput.value;
@@ -339,11 +439,11 @@ import KatexLoader from '../../components/KatexLoader.astro';
 
         if (res.success) {
             statusMsg.className = 'status-msg success';
-            statusMsg.innerHTML = `保存完了！ <a href="/docs/view?slug=${slug}" target="_blank">Docsを見る ↗</a>`;
+            statusMsg.innerHTML = `保存完了！ <a href="/docs/view?slug=${encodeURIComponent(slug)}" target="_blank">Docsを見る ↗</a>`;
             statusMsg.style.display = 'block';
             if (isNew) {
                 setTimeout(() => {
-                    window.location.href = `/editor/edit?slug=${slug}`;
+                    window.location.href = `/editor/edit?slug=${encodeURIComponent(slug)}`;
                 }, 1200);
             }
         } else {
@@ -509,6 +609,40 @@ import KatexLoader from '../../components/KatexLoader.astro';
     font-family: inherit;
     transition: border-color 0.2s, box-shadow 0.2s;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.slug-input-box {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.slug-input-box:focus-within {
+    border-color: #111827;
+    box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.1);
+}
+
+.slug-user-prefix {
+    background: #f3f4f6;
+    color: #374151;
+    font-family: monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    padding: 0.75rem 0.85rem;
+    border-right: 1px solid #d1d5db;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+}
+
+.slug-input-box input {
+    border: none !important;
+    box-shadow: none !important;
+    flex: 1;
+    font-family: monospace;
+    font-size: 0.92rem;
 }
 
 .form-group input:focus, .form-group textarea:focus {

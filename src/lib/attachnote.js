@@ -23,8 +23,8 @@ export function attachStickyNote(cardElement) {
         style.textContent = `
             .sint-sticky-wrapper {
                 position: absolute;
-                bottom: -8px;
-                right: -6px;
+                bottom: 30px;
+                right: 10px;
                 transform: rotate(5deg);
                 z-index: 50;
                 pointer-events: none;
