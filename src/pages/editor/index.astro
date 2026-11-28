@@ -9,7 +9,6 @@ import Layout from '../../layouts/Layout.astro';
                 <span class="dash-badge">SINT INTERNAL // DASHBOARD</span>
                 <h1 class="dash-title">DOCS EDITOR DASHBOARD</h1>
                 <p class="dash-subtitle">Vercel ストレージに保存されたDocsの管理・作成・改訂</p>
-                <div class="dash-user-badge" id="dashUserBadge" style="display: none;"></div>
             </div>
             <div class="dash-actions">
                 <a href="/editor/edit" class="btn-primary">+ NEW DOC</a>
@@ -39,19 +38,6 @@ import Layout from '../../layouts/Layout.astro';
         currentUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
     } catch (e) {}
 
-    const dashUserBadge = document.getElementById('dashUserBadge');
-    const updateUserBadge = () => {
-        if (!dashUserBadge) return;
-        const name = currentUser?.name || currentUser?.username;
-        if (name) {
-            dashUserBadge.innerHTML = `
-                <span class="user-pill"><span class="user-dot"></span>AUTHENTICATED: <strong>${name}</strong></span>
-            `;
-            dashUserBadge.style.display = 'flex';
-        }
-    };
-    updateUserBadge();
-
     const token = getToken();
     if (!token) {
         window.location.href = '/editor/login';
@@ -62,7 +48,6 @@ import Layout from '../../layouts/Layout.astro';
                 window.location.href = '/editor/login';
             } else if (user) {
                 currentUser = user;
-                updateUserBadge();
                 load();
             }
         });
@@ -103,8 +88,15 @@ import Layout from '../../layouts/Layout.astro';
             }
 
             const specs = result.specs;
+            const myName = currentUser?.username || currentUser?.name;
 
-            if (specs.length === 0) {
+            // Only show specs owned by the authenticated account
+            const mySpecs = specs.filter(spec => {
+                const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
+                return canEditSpec(slugOwner, myName);
+            });
+
+            if (mySpecs.length === 0) {
                 emptyStateEl.style.display = 'block';
                 return;
             }
@@ -112,7 +104,7 @@ import Layout from '../../layouts/Layout.astro';
             specListEl.innerHTML = '';
             specListEl.style.display = 'flex';
 
-            specs.forEach(spec => {
+            mySpecs.forEach(spec => {
                 const card = document.createElement('div');
                 card.className = 'spec-card';
                 const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
@@ -121,18 +113,6 @@ import Layout from '../../layouts/Layout.astro';
                 const visBadge = isMembers
                     ? `<span class="spec-vis-badge members">MEMBERS ONLY</span>`
                     : `<span class="spec-vis-badge public">PUBLIC</span>`;
-
-                const myName = currentUser?.username || currentUser?.name;
-                const isOwner = canEditSpec(slugOwner, myName);
-                const actionsHtml = isOwner
-                    ? `
-                        <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
-                        <a href="/editor/edit?slug=${encodeURIComponent(spec.slug)}" class="btn-sm btn-edit">EDIT</a>
-                        <button class="btn-sm btn-danger delete-btn" data-slug="${spec.slug}" data-title="${spec.title}" data-author="${slugOwner}">DELETE</button>
-                    `
-                    : `
-                        <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
-                    `;
 
                 card.innerHTML = `
                     <div class="spec-header">
@@ -143,7 +123,9 @@ import Layout from '../../layouts/Layout.astro';
                             <span class="spec-date">${spec.publishedDate}</span>
                         </div>
                         <div class="card-actions">
-                            ${actionsHtml}
+                            <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
+                            <a href="/editor/edit?slug=${encodeURIComponent(spec.slug)}" class="btn-sm btn-edit">EDIT</a>
+                            <button class="btn-sm btn-danger delete-btn" data-slug="${spec.slug}" data-title="${spec.title}" data-author="${slugOwner}">DELETE</button>
                         </div>
                     </div>
                     <h3 class="spec-card-title">${spec.title}</h3>
@@ -387,36 +369,6 @@ import Layout from '../../layouts/Layout.astro';
 
 .btn-edit:hover {
     background: #e5e7eb;
-}
-
-.dash-user-badge {
-    margin-top: 0.85rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-}
-
-.user-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-en);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    background: rgba(128, 128, 128, 0.08);
-    border: 1px solid var(--grid-color);
-    padding: 3px 10px;
-    border-radius: 2px;
-    color: var(--text-color);
-}
-
-.user-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #10b981;
 }
 
 .btn-danger {
