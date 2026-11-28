@@ -50,8 +50,8 @@
 
                 <div class="card-footer">
                     <div class="card-status">
-                        <span class="status-label">STATUS</span>
-                        <span class="status-val">VERIFIED</span>
+                        <span class="status-label">No.</span>
+                        <span class="status-val" id="menuCardMemberId">----</span>
                     </div>
                     <div class="card-actions">
                         <a href="/editor" class="card-btn">DASHBOARD <span class="material-symbols-outlined">arrow_outward</span></a>
@@ -108,6 +108,7 @@
         const guestCard = document.getElementById('menuGuestCard');
         const cardName = document.getElementById('menuCardName');
         const cardRole = document.getElementById('menuCardRole');
+        const cardMemberId = document.getElementById('menuCardMemberId');
         const logoutBtn = document.getElementById('menuLogoutBtn');
         const loginLink = document.getElementById('menuLoginLink') as HTMLAnchorElement | null;
 
@@ -133,6 +134,7 @@
                 if (name) {
                     if (cardName) cardName.textContent = name;
                     if (cardRole) cardRole.textContent = `${(cachedUser.roleTitle || cachedUser.role || 'MEMBER').toUpperCase()}`;
+                    if (cardMemberId && cachedUser.memberId) cardMemberId.textContent = cachedUser.memberId;
                     checkAruihaSticky(name);
                 }
             } catch (e) {}
@@ -141,6 +143,7 @@
                 if (valid && user) {
                     if (cardName) cardName.textContent = user.username;
                     if (cardRole) cardRole.textContent = user.roleTitle ? user.roleTitle : (user.role || 'MEMBER').toUpperCase();
+                    if (cardMemberId && (user as any).memberId) cardMemberId.textContent = (user as any).memberId;
                     checkAruihaSticky(user.username);
                     try {
                         localStorage.setItem('sint_user', JSON.stringify(user));
