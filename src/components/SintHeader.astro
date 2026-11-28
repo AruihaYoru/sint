@@ -19,45 +19,54 @@
         </div>
         <ul class="sidenav-links">
             <li><a href="/" class="nav-link"><span class="nav-num">01</span>TOP PAGE</a></li>
-            <li><a href="https://sint-org.academia.edu/KoheiOkawa" target="_blank" rel="noopener noreferrer" class="nav-link"><span class="nav-num">02</span>CHRONICLE ↗</a></li>
+            <li><a href="https://sint-org.academia.edu/KoheiOkawa" target="_blank" rel="noopener noreferrer" class="nav-link"><span class="nav-num">02</span>CHRONICLE <span class="material-symbols-outlined">arrow_outward</span></a></li>
             <li><a href="/docs" class="nav-link"><span class="nav-num">03</span>DOCS</a></li>
             <li><a href="/faq" class="nav-link"><span class="nav-num">04</span>FAQ</a></li>
             <li><a href="/apply" class="nav-link"><span class="nav-num">05</span>TESTAMENT</a></li>
         </ul>
 
-        <!-- アカウントカード (JIS X 6301 / ID-1 規格 比率 8560:5398) -->
+        <!-- アカウントコンテナ -->
         <div class="sidenav-account-container">
-            <!-- ログイン時：メンバーカード -->
-            <div class="sint-id-card card-member" id="menuLoggedInCard" style="display: none;">
-                <div class="card-top-row">
-                    <span class="card-tag">MEMBER ACCOUNT</span>
+            <!-- メンバーカードキー -->
+            <div class="sint-id-card" id="menuLoggedInCard" style="display: none;">
+                <div class="card-reg-mark top-left">+</div>
+                <div class="card-reg-mark top-right">+</div>
+                <div class="card-reg-mark bottom-left">+</div>
+                <div class="card-reg-mark bottom-right">+</div>
+
+                <div class="card-header">
+                    <div class="card-identity">
+                        <span class="card-code">SINT</span>
+                        <span class="card-sub">SCRATCH INSTITUTE OF NUMBER THEORY</span>
+                    </div>
+                    <span class="card-spec">ID-1</span>
                 </div>
-                <div class="card-mid-row">
-                    <div class="card-user-name" id="menuCardName">MEMBER</div>
-                    <div class="card-user-role" id="menuCardRole">AUTHENTICATED</div>
+
+                <div class="card-body">
+                    <div class="card-caption">MEMBER IDENTIFICATION</div>
+                    <div class="card-name" id="menuCardName">MEMBER</div>
+                    <div class="card-role" id="menuCardRole">AUTHENTICATED</div>
                 </div>
-                <div class="card-bottom-row">
-                    <div class="card-actions" style="width: 100%; justify-content: space-between;">
-                        <a href="/editor" class="card-action-btn">DASHBOARD ↗</a>
-                        <button type="button" class="card-action-btn btn-logout" id="menuLogoutBtn">LOGOUT</button>
+
+                <div class="card-footer">
+                    <div class="card-status">
+                        <span class="status-label">STATUS</span>
+                        <span class="status-val">VERIFIED</span>
+                    </div>
+                    <div class="card-actions">
+                        <a href="/editor" class="card-btn">DASHBOARD <span class="material-symbols-outlined">arrow_outward</span></a>
+                        <button type="button" class="card-btn btn-logout" id="menuLogoutBtn">LOGOUT</button>
                     </div>
                 </div>
             </div>
 
-            <!-- 未ログイン時カード -->
-            <div class="sint-id-card card-guest" id="menuGuestCard" style="display: none;">
-                <div class="card-top-row">
-                    <span class="card-tag">DOCS ACCOUNT</span>
-                </div>
-                <div class="card-mid-row">
-                    <div class="card-user-name" style="font-size: 1.05rem;">NOT LOGGED IN</div>
-                    <div class="card-user-role">Docs Management</div>
-                </div>
-                <div class="card-bottom-row">
-                    <div class="card-actions" style="width: 100%; justify-content: flex-end;">
-                        <a href="/editor/login" class="card-action-btn btn-login-accent" id="menuLoginLink">LOGIN ↗</a>
-                    </div>
-                </div>
+            <!-- 未ログイン時：控えめな1行ログインリンク -->
+            <div class="sidenav-guest" id="menuGuestCard" style="display: none;">
+                <a href="/editor/login" class="guest-login-link" id="menuLoginLink">
+                    <span class="material-symbols-outlined">lock_open</span>
+                    <span>LOGIN</span>
+                    <span class="material-symbols-outlined arrow-icon">arrow_outward</span>
+                </a>
             </div>
         </div>
 
@@ -102,6 +111,14 @@
         const logoutBtn = document.getElementById('menuLogoutBtn');
         const loginLink = document.getElementById('menuLoginLink') as HTMLAnchorElement | null;
 
+        const checkAruihaSticky = (name?: string) => {
+            if (name && /aruiha/i.test(name) && loggedInCard) {
+                import('../lib/attachnote.js').then(({ attachStickyNote }) => {
+                    attachStickyNote(loggedInCard);
+                });
+            }
+        };
+
         if (loginLink) {
             loginLink.href = `/editor/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
         }
@@ -112,9 +129,11 @@
 
             try {
                 const cachedUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
-                if (cachedUser && (cachedUser.name || cachedUser.username)) {
-                    if (cardName) cardName.textContent = cachedUser.name || cachedUser.username;
+                const name = cachedUser.name || cachedUser.username;
+                if (name) {
+                    if (cardName) cardName.textContent = name;
                     if (cardRole) cardRole.textContent = `${(cachedUser.roleTitle || cachedUser.role || 'MEMBER').toUpperCase()}`;
+                    checkAruihaSticky(name);
                 }
             } catch (e) {}
 
@@ -122,6 +141,7 @@
                 if (valid && user) {
                     if (cardName) cardName.textContent = user.username;
                     if (cardRole) cardRole.textContent = user.roleTitle ? user.roleTitle : (user.role || 'MEMBER').toUpperCase();
+                    checkAruihaSticky(user.username);
                     try {
                         localStorage.setItem('sint_user', JSON.stringify(user));
                     } catch (e) {}
@@ -152,125 +172,241 @@
     width: 100%;
 }
 
+/* メンバーカードキー */
 .sint-id-card {
     width: 100%;
     aspect-ratio: 8560 / 5398;
     border-radius: 8px;
-    padding: 16px 18px;
     box-sizing: border-box;
+    position: relative;
+    overflow: hidden;
+    font-family: var(--font-en);
+    user-select: none;
+    background: transparent;
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    position: relative;
-    border: 1px solid var(--border-color);
-    background: transparent;
-    transition: border-color 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .sint-id-card:hover {
     border-color: var(--text-color);
 }
 
-.card-member {
-    border: 1px solid var(--border-color);
-    background: transparent;
+.card-reg-mark {
+    position: absolute;
+    font-family: monospace;
+    font-size: 8px;
+    line-height: 1;
+    color: var(--text-muted);
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 2;
 }
 
-.card-guest {
-    border: 1px dashed var(--border-color);
-    background: transparent;
-}
+.top-left { top: 5px; left: 6px; }
+.top-right { top: 5px; right: 6px; }
+.bottom-left { bottom: 5px; left: 6px; }
+.bottom-right { bottom: 5px; right: 6px; }
 
-.card-top-row {
+.card-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
 }
 
-.card-tag {
-    font-family: var(--font-en);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    color: var(--text-muted);
+.card-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
 }
 
-.card-mid-row {
-    margin: auto 0;
-}
-
-.card-user-name {
-    font-family: var(--font-en);
-    font-size: 1.25rem;
+.card-code {
+    font-size: 0.95rem;
     font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1;
     color: var(--text-color);
-    letter-spacing: 0.04em;
+}
+
+.card-sub {
+    font-size: 0.44rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.card-spec {
+    font-family: monospace;
+    font-size: 0.52rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    padding: 1px 5px;
+    border-radius: 2px;
+    line-height: 1.2;
+}
+
+.card-body {
+    margin: 2px 0;
+}
+
+.card-caption {
+    font-family: monospace;
+    font-size: 0.46rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.card-name {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-color);
+    line-height: 1.2;
+    margin-top: 2px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.card-user-role {
-    font-family: var(--font-en);
-    font-size: 0.75rem;
+.card-role {
+    font-family: monospace;
+    font-size: 0.62rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.1em;
     color: var(--text-muted);
-    margin-top: 3px;
+    text-transform: uppercase;
+    margin-top: 2px;
 }
 
-.card-bottom-row {
+.card-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
     border-top: 1px solid var(--border-color);
-    padding-top: 10px;
+    padding-top: 6px;
+}
+
+.card-status {
+    display: flex;
+    flex-direction: column;
+}
+
+.status-label {
+    font-family: monospace;
+    font-size: 0.42rem;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    line-height: 1;
+}
+
+.status-val {
+    font-family: monospace;
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--text-color);
+    line-height: 1.2;
+    margin-top: 1px;
 }
 
 .card-actions {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
 }
 
-.card-action-btn {
-    font-family: var(--font-en);
-    font-size: 0.7rem;
+.card-btn {
+    font-family: monospace;
+    font-size: 0.58rem;
     font-weight: 700;
-    letter-spacing: 0.05em;
-    color: var(--text-color);
-    text-decoration: none;
-    background: transparent;
-    border: 1px solid var(--border-color);
+    letter-spacing: 0.08em;
     padding: 3px 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-    line-height: 1.4;
-}
-
-.card-action-btn:hover {
-    background: var(--text-color);
-    color: var(--bg-color) !important;
-}
-
-.btn-login-accent {
-    border-color: var(--text-color);
-    background: var(--text-color);
-    color: var(--bg-color) !important;
-}
-
-.btn-login-accent:hover {
-    opacity: 0.85;
-}
-
-.btn-logout {
-    border-color: transparent;
-    opacity: 0.7;
-}
-
-.btn-logout:hover {
+    border-radius: 2px;
+    text-decoration: none;
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
     background: transparent;
-    color: #ef4444 !important;
-    opacity: 1;
+    cursor: pointer;
+    line-height: 1.3;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    transition: all 0.15s ease;
+}
+
+.card-btn:hover {
+    background: var(--text-color);
+    color: var(--bg-color) !important;
+}
+
+.card-btn .material-symbols-outlined {
+    font-size: 1.1em;
+    line-height: 1;
+}
+
+.card-btn.btn-logout {
+    border-color: transparent;
+    color: var(--text-muted);
+}
+
+.card-btn.btn-logout:hover {
+    background: transparent;
+    color: var(--text-color) !important;
+    text-decoration: underline;
+}
+
+/* 未ログイン時：1行リンク */
+.sidenav-guest {
+    display: flex;
+    align-items: center;
+    padding: 6px 0;
+}
+
+.guest-login-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 6px 10px;
+    border: 1px dashed var(--border-color);
+    border-radius: 4px;
+    transition: all 0.15s ease;
+}
+
+.guest-login-link:hover {
+    color: var(--text-color);
+    border-color: var(--text-color);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.guest-login-link .material-symbols-outlined {
+    font-size: 1.05em;
+    line-height: 1;
+}
+
+.guest-login-link .arrow-icon {
+    font-size: 0.85em;
+    opacity: 0.6;
+}
+
+.nav-link .material-symbols-outlined {
+    font-size: 0.85em;
+    line-height: 1;
+    vertical-align: middle;
+    margin-left: 2px;
 }
 </style>
