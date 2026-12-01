@@ -17,6 +17,19 @@ export interface SpecPost {
   updatedAt?: string;
 }
 
+export interface FilePatch {
+  id: string;
+  targetPath: string;
+  description?: string;
+  diff: string;
+  searchReplace?: { search: string; replace: string }[];
+  appliedAt?: string;
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
 export function normalizeApiUrl(url: string): string {
   return url.trim().replace(/\/api\/?$/, '').replace(/\/$/, '');
 }
@@ -160,9 +173,11 @@ export async function saveSpec(spec: Partial<SpecPost>, isNew: boolean): Promise
   }
 }
 
+export type UserRole = 'root' | 'admin' | 'editor' | 'researcher' | 'trust' | 'follower' | string;
+
 export interface PublicAuthor {
   username: string;
-  role: 'admin' | 'editor';
+  role: UserRole;
   name?: string;
   bio?: string;
   roleTitle?: string;
@@ -234,3 +249,72 @@ export async function deleteSpec(slug: string): Promise<{ success: boolean; erro
     return { success: false, error: err.message || '通信エラー' };
   }
 }
+
+// --- Patches API ---
+
+export async function fetchPatches(targetPath?: string): Promise<FilePatch[]> {
+  try {
+    const url = new URL(`${getApiBaseUrl()}/api/patches`);
+    if (targetPath) {
+      url.searchParams.set('targetPath', targetPath);
+    }
+    const res = await fetch(url.toString());
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.patches || [];
+  } catch (err) {
+    console.warn('Failed to fetch patches:', err);
+    return [];
+  }
+}
+
+export async function savePatch(patchData: {
+  id?: string;
+  targetPath: string;
+  description?: string;
+  diff?: string;
+  searchReplace?: { search: string; replace: string }[];
+}): Promise<{ success: boolean; patch?: FilePatch; error?: string }> {
+  const token = getToken();
+  if (!token) return { success: false, error: 'ログイン（管理者）が必要です' };
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/patches`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(patchData),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { success: false, error: data.error || 'パッチ保存に失敗しました' };
+    }
+    return { success: true, patch: data.patch };
+  } catch (err: any) {
+    return { success: false, error: err.message || '通信エラー' };
+  }
+}
+
+export async function deletePatch(id: string): Promise<{ success: boolean; error?: string }> {
+  const token = getToken();
+  if (!token) return { success: false, error: 'ログイン（管理者）が必要です' };
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/patches/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { success: false, error: data.error || 'パッチ削除に失敗しました' };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || '通信エラー' };
+  }
+}
+

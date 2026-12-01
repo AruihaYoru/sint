@@ -78,7 +78,7 @@
 
 <script>
     import { getToken, clearToken, verifySession } from '../lib/api';
-    import { getMemberSequenceId } from '../data/authors';
+    import { getMemberSequenceId, getRoleDisplayBadge } from '../data/authors';
 
     document.addEventListener('DOMContentLoaded', () => {
         const toggle = document.getElementById('nav-toggle');
@@ -127,7 +127,7 @@
             const name = u.name || u.username;
             if (name) {
                 if (cardName) cardName.textContent = name;
-                if (cardRole) cardRole.textContent = `${(u.roleTitle || u.role || 'MEMBER').toUpperCase()}`;
+                if (cardRole) cardRole.textContent = getRoleDisplayBadge(u.role, u.roleTitle);
                 const memberNum = getMemberSequenceId(name, u.memberId);
                 if (cardSpec) cardSpec.textContent = memberNum;
                 if (cardMemberId) cardMemberId.textContent = memberNum;

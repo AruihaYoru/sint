@@ -11,6 +11,7 @@ import Layout from '../../layouts/Layout.astro';
                 <p class="dash-subtitle">Vercel ストレージに保存されたDocsの管理・作成・改訂</p>
             </div>
             <div class="dash-actions">
+                <a href="/editor/patch" class="btn-secondary" id="patchLink" style="display: none;">PAGE PATCHER (ADMIN)</a>
                 <a href="/editor/edit" class="btn-primary">+ NEW DOC</a>
                 <button id="logoutBtn" class="btn-secondary">LOGOUT</button>
             </div>
@@ -31,7 +32,7 @@ import Layout from '../../layouts/Layout.astro';
 
 <script>
     import { getToken, clearToken, fetchSpecsResult, deleteSpec, verifySession } from '../../lib/api';
-    import { normalizeAuthorId, canEditSpec } from '../../data/authors';
+    import { normalizeAuthorId, canEditSpec, canPatchFiles } from '../../data/authors';
 
     let currentUser: any = null;
     try {
@@ -48,6 +49,10 @@ import Layout from '../../layouts/Layout.astro';
                 window.location.href = '/editor/login';
             } else if (user) {
                 currentUser = user;
+                if (currentUser && canPatchFiles(currentUser.role)) {
+                    const patchLink = document.getElementById('patchLink');
+                    if (patchLink) patchLink.style.display = 'inline-block';
+                }
                 load();
             }
         });

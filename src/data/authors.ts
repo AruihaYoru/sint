@@ -171,3 +171,45 @@ export function canEditSpec(specAuthor: string | undefined | null, currentUserna
     const userNorm = normalizeAuthorId(currentUsernameOrName);
     return authorNorm === userNorm;
 }
+
+/**
+ * ロール階層定義 (Root > Admin > Editor > Researcher > Trust > Follower)
+ */
+export const ROLE_LEVELS: Record<string, number> = {
+    root: 100,
+    admin: 80,
+    editor: 60,
+    researcher: 40,
+    trust: 20,
+    follower: 10,
+};
+
+export function getRoleLevel(role?: string): number {
+    if (!role) return 0;
+    return ROLE_LEVELS[role.toLowerCase()] || 0;
+}
+
+export function canPatchFiles(role?: string): boolean {
+    // Root, Admin, Editor がファイルパッチング可能
+    return getRoleLevel(role) >= ROLE_LEVELS.editor;
+}
+
+export function canManageUsers(role?: string): boolean {
+    // Root, Admin がユーザー管理可能
+    return getRoleLevel(role) >= ROLE_LEVELS.admin;
+}
+
+export function getRoleDisplayBadge(role?: string, roleTitle?: string): string {
+    if (roleTitle && roleTitle.trim()) return roleTitle.toUpperCase();
+    const r = (role || 'MEMBER').toLowerCase();
+    switch (r) {
+        case 'root': return 'SINT // ROOT';
+        case 'admin': return 'SINT // ARCHIVIST';
+        case 'editor': return 'SINT // EDITOR';
+        case 'researcher': return 'SINT // RESEARCHER';
+        case 'trust': return 'SINT // TRUSTED';
+        case 'follower': return 'SINT // OBSERVER';
+        default: return r.toUpperCase();
+    }
+}
+

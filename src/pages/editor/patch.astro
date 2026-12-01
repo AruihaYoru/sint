@@ -1,0 +1,672 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="SINT - PAGE PATCHER" description="Docs外ファイルのパッチング・マージング管理 (Admin 専用)">
+    <div class="patch-container sint-no-patch">
+        <header class="patch-header">
+            <div>
+                <a href="/editor" class="back-link">&larr; DASHBOARD</a>
+                <span class="patch-badge">SINT PROTOCOL // ADMIN ONLY</span>
+                <h1 class="patch-title">PAGE PATCHER & MERGER</h1>
+                <p class="patch-subtitle">Gitアカウント不要でDocs外の静的ページ（文言・表記など）をパッチング・Vercelへ保存します</p>
+            </div>
+            <div class="patch-header-actions">
+                <button type="button" id="refreshBtn" class="btn-secondary">RELOAD PATCHES</button>
+            </div>
+        </header>
+
+        <section class="patch-workbench">
+            <!-- パッチ作成フォーム -->
+            <div class="card patch-form-card">
+                <h2 class="card-title">CREATE NEW PATCH</h2>
+                <form id="patchForm">
+                    <div class="form-group">
+                        <label for="targetPath">TARGET FILE / PAGE PATH <span class="required">*</span></label>
+                        <select id="targetPath" class="input-field" required>
+                            <option value="index">Top Page (index / src/pages/index.astro)</option>
+                            <option value="faq">FAQ Page (faq / src/pages/faq.astro)</option>
+                            <option value="apply">Testament / Apply (apply / src/pages/apply.astro)</option>
+                            <option value="mofumofu">Mofumofu (src/pages/mofumofu.astro)</option>
+                            <option value="custom">-- Custom Path --</option>
+                        </select>
+                        <input type="text" id="customTargetPath" class="input-field" placeholder="e.g. src/pages/custom.astro" style="display: none; margin-top: 6px;">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="patchDesc">DESCRIPTION / 変更理由</label>
+                        <input type="text" id="patchDesc" class="input-field" placeholder="例: トップページのキャッチコピー文言の更新">
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label>TEXT REPLACEMENT RULES (文言置換ルール)</label>
+                            <button type="button" id="addRuleBtn" class="btn-small">+ ADD RULE</button>
+                        </div>
+                        <div id="rulesContainer" class="rules-container">
+                            <div class="rule-row">
+                                <div class="rule-col">
+                                    <span class="rule-label">FIND (検索する元の文言)</span>
+                                    <textarea class="input-field rule-search" rows="2" placeholder="置換したい既存の正確な文言" required></textarea>
+                                </div>
+                                <div class="rule-col">
+                                    <span class="rule-label">REPLACE (新しい文言)</span>
+                                    <textarea class="input-field rule-replace" rows="2" placeholder="置き換える文言" required></textarea>
+                                </div>
+                                <button type="button" class="btn-remove-rule" title="ルール削除">&times;</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" id="savePatchBtn" class="btn-primary">
+                            <span class="material-symbols-outlined">cloud_upload</span> SAVE PATCH TO VERCEL
+                        </button>
+                        <span id="formStatus" class="form-status"></span>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 既存パッチ一覧 -->
+            <div class="card patch-list-card">
+                <div class="list-header">
+                    <h2 class="card-title">ACTIVE PATCHES (VERCEL)</h2>
+                    <span id="patchCountBadge" class="count-badge">0</span>
+                </div>
+                <div id="patchesLoading" class="loading-state">LOADING PATCHES...</div>
+                <div id="patchesList" class="patches-list" style="display: none;"></div>
+                <div id="patchesEmpty" class="empty-state" style="display: none;">
+                    <p>現在保存されているパッチはありません。</p>
+                </div>
+            </div>
+        </section>
+    </div>
+</Layout>
+
+<script>
+    import { getToken, verifySession, fetchPatches, savePatch, deletePatch } from '../../lib/api';
+    import { canPatchFiles } from '../../data/authors';
+
+    let currentUser: any = null;
+
+    // Check Admin auth
+    const token = getToken();
+    if (!token) {
+        window.location.href = '/editor/login?redirect=' + encodeURIComponent(window.location.pathname);
+    } else {
+        verifySession().then(({ valid, user }) => {
+            if (!valid || !user || !canPatchFiles(user.role)) {
+                alert('このページは編集・管理者権限（Editor / Admin / Root）専用です。');
+                window.location.href = '/editor';
+            } else {
+                currentUser = user;
+                loadPatches();
+            }
+        });
+    }
+
+    // Elements
+    const targetPathSelect = document.getElementById('targetPath') as HTMLSelectElement;
+    const customTargetPathInput = document.getElementById('customTargetPath') as HTMLInputElement;
+    const patchForm = document.getElementById('patchForm') as HTMLFormElement;
+    const patchDescInput = document.getElementById('patchDesc') as HTMLInputElement;
+    const rulesContainer = document.getElementById('rulesContainer');
+    const addRuleBtn = document.getElementById('addRuleBtn');
+    const savePatchBtn = document.getElementById('savePatchBtn') as HTMLButtonElement;
+    const formStatus = document.getElementById('formStatus');
+    const refreshBtn = document.getElementById('refreshBtn');
+
+    const patchesLoading = document.getElementById('patchesLoading');
+    const patchesList = document.getElementById('patchesList');
+    const patchesEmpty = document.getElementById('patchesEmpty');
+    const patchCountBadge = document.getElementById('patchCountBadge');
+
+    // Toggle custom path input
+    targetPathSelect?.addEventListener('change', () => {
+        if (targetPathSelect.value === 'custom') {
+            customTargetPathInput.style.display = 'block';
+            customTargetPathInput.required = true;
+        } else {
+            customTargetPathInput.style.display = 'none';
+            customTargetPathInput.required = false;
+        }
+    });
+
+    // Add search-replace rule row
+    addRuleBtn?.addEventListener('click', () => {
+        const row = document.createElement('div');
+        row.className = 'rule-row';
+        row.innerHTML = `
+            <div class="rule-col">
+                <span class="rule-label">FIND (検索する元の文言)</span>
+                <textarea class="input-field rule-search" rows="2" placeholder="置換したい既存の正確な文言" required></textarea>
+            </div>
+            <div class="rule-col">
+                <span class="rule-label">REPLACE (新しい文言)</span>
+                <textarea class="input-field rule-replace" rows="2" placeholder="置き換える文言" required></textarea>
+            </div>
+            <button type="button" class="btn-remove-rule" title="ルール削除">&times;</button>
+        `;
+        rulesContainer?.appendChild(row);
+        bindRemoveRuleBtns();
+    });
+
+    function bindRemoveRuleBtns() {
+        document.querySelectorAll('.btn-remove-rule').forEach(btn => {
+            btn.onclick = (e) => {
+                const target = e.target as HTMLElement;
+                const row = target.closest('.rule-row');
+                const totalRows = document.querySelectorAll('.rule-row').length;
+                if (totalRows > 1) {
+                    row?.remove();
+                } else {
+                    alert('最低1つの置換ルールが必要です。');
+                }
+            };
+        });
+    }
+    bindRemoveRuleBtns();
+
+    // Load Patches
+    async function loadPatches() {
+        if (!patchesLoading || !patchesList || !patchesEmpty || !patchCountBadge) return;
+        patchesLoading.style.display = 'block';
+        patchesList.style.display = 'none';
+        patchesEmpty.style.display = 'none';
+
+        try {
+            const patches = await fetchPatches();
+            patchesLoading.style.display = 'none';
+            patchCountBadge.textContent = String(patches.length);
+
+            if (patches.length === 0) {
+                patchesEmpty.style.display = 'block';
+                return;
+            }
+
+            patchesList.style.display = 'flex';
+            patchesList.innerHTML = '';
+
+            patches.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'patch-item';
+                
+                const ruleCount = p.searchReplace ? p.searchReplace.length : 0;
+                const rulesHtml = (p.searchReplace || []).map(r => `
+                    <div class="patch-rule-preview">
+                        <div class="rule-prev-diff red">- ${escapeHtml(r.search)}</div>
+                        <div class="rule-prev-diff green">+ ${escapeHtml(r.replace)}</div>
+                    </div>
+                `).join('');
+
+                card.innerHTML = `
+                    <div class="patch-item-header">
+                        <div class="patch-target-tag">${escapeHtml(p.targetPath)}</div>
+                        <button type="button" class="btn-delete-patch" data-id="${p.id}">DELETE</button>
+                    </div>
+                    <div class="patch-item-title">${escapeHtml(p.description || '(No description)')}</div>
+                    <div class="patch-item-meta">
+                        Author: <strong>${escapeHtml(p.author)}</strong> | Updated: ${new Date(p.updatedAt).toLocaleString('ja-JP')}
+                    </div>
+                    <div class="patch-item-rules">
+                        ${rulesHtml}
+                    </div>
+                `;
+
+                patchesList.appendChild(card);
+            });
+
+            // Bind delete buttons
+            document.querySelectorAll('.btn-delete-patch').forEach(b => {
+                b.addEventListener('click', async (e) => {
+                    const btn = e.target as HTMLButtonElement;
+                    const id = btn.getAttribute('data-id');
+                    if (!id) return;
+                    if (!confirm(`パッチ "${id}" を削除しますか？`)) return;
+
+                    btn.disabled = true;
+                    btn.textContent = 'DELETING...';
+                    const res = await deletePatch(id);
+                    if (res.success) {
+                        loadPatches();
+                    } else {
+                        alert(res.error || '削除失敗');
+                        btn.disabled = false;
+                        btn.textContent = 'DELETE';
+                    }
+                });
+            });
+
+        } catch (err: any) {
+            patchesLoading.style.display = 'none';
+            patchesEmpty.style.display = 'block';
+            patchesEmpty.innerHTML = `<p style="color: red;">パッチ取得エラー: ${escapeHtml(err.message)}</p>`;
+        }
+    }
+
+    refreshBtn?.addEventListener('click', loadPatches);
+
+    // Save Patch
+    patchForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!savePatchBtn || !formStatus) return;
+
+        const targetPath = targetPathSelect.value === 'custom' 
+            ? customTargetPathInput.value.trim() 
+            : targetPathSelect.value;
+
+        if (!targetPath) {
+            alert('ターゲットパスを指定してください。');
+            return;
+        }
+
+        const rules: { search: string; replace: string }[] = [];
+        document.querySelectorAll('.rule-row').forEach(row => {
+            const s = (row.querySelector('.rule-search') as HTMLTextAreaElement)?.value || '';
+            const r = (row.querySelector('.rule-replace') as HTMLTextAreaElement)?.value || '';
+            if (s.trim()) {
+                rules.push({ search: s, replace: r });
+            }
+        });
+
+        if (rules.length === 0) {
+            alert('有効な置換ルールを入力してください。');
+            return;
+        }
+
+        savePatchBtn.disabled = true;
+        formStatus.textContent = 'SAVING TO VERCEL...';
+        formStatus.style.color = 'var(--text-muted)';
+
+        // Unified diff 形式の生成
+        let diffText = `--- a/${targetPath}\n+++ b/${targetPath}\n`;
+        rules.forEach(r => {
+            diffText += `@@ -1 +1 @@\n- ${r.search.replace(/\n/g, '\n- ')}\n+ ${r.replace.replace(/\n/g, '\n+ ')}\n`;
+        });
+
+        const res = await savePatch({
+            targetPath,
+            description: patchDescInput.value,
+            diff: diffText,
+            searchReplace: rules,
+        });
+
+        savePatchBtn.disabled = false;
+        if (res.success) {
+            formStatus.textContent = '✓ SAVED SUCCESSFULLY';
+            formStatus.style.color = '#10b981';
+            patchDescInput.value = '';
+            loadPatches();
+            setTimeout(() => { formStatus.textContent = ''; }, 3000);
+        } else {
+            formStatus.textContent = `ERROR: ${res.error || 'Failed'}`;
+            formStatus.style.color = '#ef4444';
+        }
+    });
+
+    function escapeHtml(str: string): string {
+        return (str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+</script>
+
+<style>
+    .patch-container {
+        max-width: 1200px;
+        margin: 2rem auto 5rem;
+        padding: 0 1.5rem;
+        font-family: var(--font-en, monospace);
+    }
+
+    .patch-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border-color);
+        margin-bottom: 2rem;
+    }
+
+    .back-link {
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: var(--text-muted);
+        text-decoration: none;
+        display: inline-block;
+        margin-bottom: 0.5rem;
+    }
+
+    .back-link:hover {
+        color: var(--text-color);
+    }
+
+    .patch-badge {
+        display: inline-block;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.15em;
+        color: #ef4444;
+        border: 1px solid #ef4444;
+        padding: 2px 6px;
+        border-radius: 2px;
+        margin-bottom: 0.5rem;
+    }
+
+    .patch-title {
+        font-size: 2rem;
+        font-weight: 900;
+        letter-spacing: -0.02em;
+        margin: 0;
+        line-height: 1.1;
+    }
+
+    .patch-subtitle {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        margin: 0.4rem 0 0 0;
+    }
+
+    .patch-workbench {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 2rem;
+    }
+
+    @media (max-width: 900px) {
+        .patch-workbench {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .card {
+        background: var(--bg-card, rgba(255, 255, 255, 0.02));
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        padding: 1.5rem;
+    }
+
+    .card-title {
+        font-size: 0.95rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        margin-top: 0;
+        margin-bottom: 1.2rem;
+        border-bottom: 1px dashed var(--border-color);
+        padding-bottom: 0.6rem;
+    }
+
+    .form-group {
+        margin-bottom: 1.2rem;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: var(--text-muted);
+        margin-bottom: 0.4rem;
+    }
+
+    .required {
+        color: #ef4444;
+    }
+
+    .label-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.4rem;
+    }
+
+    .input-field {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px 10px;
+        background: var(--bg-color);
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        font-family: inherit;
+        font-size: 0.85rem;
+    }
+
+    .input-field:focus {
+        outline: none;
+        border-color: var(--text-color);
+    }
+
+    .rules-container {
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+    }
+
+    .rule-row {
+        display: flex;
+        gap: 0.8rem;
+        align-items: flex-start;
+        background: rgba(0, 0, 0, 0.04);
+        padding: 0.8rem;
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        position: relative;
+    }
+
+    .rule-col {
+        flex: 1;
+    }
+
+    .rule-label {
+        display: block;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--text-muted);
+        margin-bottom: 4px;
+    }
+
+    .btn-remove-rule {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        font-size: 1.4rem;
+        cursor: pointer;
+        padding: 0 4px;
+        line-height: 1;
+        align-self: center;
+    }
+
+    .btn-remove-rule:hover {
+        color: #ef4444;
+    }
+
+    .form-actions {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-top: 1.5rem;
+    }
+
+    .form-status {
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
+
+    .btn-primary {
+        background: var(--text-color);
+        color: var(--bg-color);
+        border: none;
+        padding: 8px 16px;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        border-radius: 4px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: opacity 0.2s;
+    }
+
+    .btn-primary:hover {
+        opacity: 0.85;
+    }
+
+    .btn-primary:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .btn-secondary {
+        background: transparent;
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
+        padding: 6px 12px;
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+        border-color: var(--text-color);
+    }
+
+    .btn-small {
+        background: transparent;
+        border: 1px solid var(--border-color);
+        color: var(--text-color);
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 2px;
+        cursor: pointer;
+    }
+
+    .btn-small:hover {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    .list-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px dashed var(--border-color);
+        padding-bottom: 0.6rem;
+        margin-bottom: 1.2rem;
+    }
+
+    .list-header .card-title {
+        border-bottom: none;
+        padding-bottom: 0;
+        margin-bottom: 0;
+    }
+
+    .count-badge {
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 10px;
+        background: var(--border-color);
+    }
+
+    .patches-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        max-height: 600px;
+        overflow-y: auto;
+    }
+
+    .patch-item {
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        padding: 1rem;
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .patch-item-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.5rem;
+    }
+
+    .patch-target-tag {
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        background: var(--text-color);
+        color: var(--bg-color);
+        padding: 2px 8px;
+        border-radius: 2px;
+    }
+
+    .btn-delete-patch {
+        background: transparent;
+        border: 1px solid #ef4444;
+        color: #ef4444;
+        font-size: 0.62rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 2px;
+        cursor: pointer;
+    }
+
+    .btn-delete-patch:hover {
+        background: #ef4444;
+        color: #fff;
+    }
+
+    .patch-item-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        margin-bottom: 0.2rem;
+    }
+
+    .patch-item-meta {
+        font-size: 0.68rem;
+        color: var(--text-muted);
+        margin-bottom: 0.6rem;
+    }
+
+    .patch-item-rules {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        background: rgba(0, 0, 0, 0.06);
+        padding: 0.6rem;
+        border-radius: 3px;
+        font-size: 0.75rem;
+    }
+
+    .rule-prev-diff {
+        white-space: pre-wrap;
+        word-break: break-all;
+        font-family: monospace;
+    }
+
+    .rule-prev-diff.red {
+        color: #ef4444;
+    }
+
+    .rule-prev-diff.green {
+        color: #10b981;
+    }
+
+    .loading-state, .empty-state {
+        text-align: center;
+        padding: 2rem 0;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+    }
+</style>

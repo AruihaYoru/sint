@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "merge-patches": "node scripts/apply-patches.mjs",
+    "build:merged": "node scripts/apply-patches.mjs && astro build",
     "preview": "astro preview",
     "astro": "astro",
     "indexing": "node scripts/request-indexing.mjs"

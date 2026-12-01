@@ -72,5 +72,12 @@ const resolvedOgImage = ogImage.startsWith('http') ? ogImage : new URL(ogImage, 
         });
     </script>
 
+    <!-- Dynamic Patch Runtime -->
+    <script>
+        import { initPatchRuntime } from '../lib/patch-runtime';
+        document.addEventListener('DOMContentLoaded', () => {
+            initPatchRuntime();
+        });
+    </script>
 </body>
 </html>
