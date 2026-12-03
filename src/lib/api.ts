@@ -321,3 +321,26 @@ export async function deletePatch(id: string): Promise<{ success: boolean; error
   }
 }
 
+export async function markPatchesMerged(ids: string[]): Promise<{ success: boolean; updatedCount?: number; error?: string }> {
+  const token = getToken();
+  if (!token) return { success: false, error: 'ログインが必要です' };
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/patches/mark-merged`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { success: false, error: data.error || 'ステータス更新に失敗しました' };
+    }
+    return { success: true, updatedCount: data.updatedCount };
+  } catch (err: any) {
+    return { success: false, error: err.message || '通信エラー' };
+  }
+}
+
