@@ -502,6 +502,7 @@ import Layout from '../../layouts/Layout.astro';
 
         if (previewMode === 'patched') {
             const relevantSaved = allSavedPatches.filter(p => {
+                if (p.appliedAt) return false;
                 if (editingId && p.id === editingId) return false;
                 const pKey = normalizeTargetKey(p.targetPath);
                 return pKey === '*' || pKey === currentKey;
@@ -890,10 +891,14 @@ import Layout from '../../layouts/Layout.astro';
             `).join('');
 
             const targetDisplay = normalizeTargetKey(p.targetPath) === '*' ? 'GLOBAL (*)' : p.targetPath;
+            const mergedBadge = p.appliedAt ? '<span class="patch-merged-tag">MERGED</span>' : '';
 
             card.innerHTML = `
                 <div class="patch-item-header">
-                    <div class="patch-target-tag">${escapeHtml(targetDisplay)}</div>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <div class="patch-target-tag">${escapeHtml(targetDisplay)}</div>
+                        ${mergedBadge}
+                    </div>
                     <div class="patch-item-actions">
                         <button type="button" class="btn-edit-patch">EDIT</button>
                         <button type="button" class="btn-delete-patch" data-id="${p.id}">REVERT</button>
@@ -1705,7 +1710,17 @@ import Layout from '../../layouts/Layout.astro';
         background: var(--text-color);
         color: var(--bg-color);
         padding: 2px 8px;
-        border-radius: 3px;
+        border-radius: 2px;
+    }
+
+    :global(.patch-merged-tag) {
+        font-family: monospace;
+        font-size: 0.65rem;
+        font-weight: 700;
+        border: 1px solid color-mix(in srgb, var(--border-color) 35%, transparent);
+        color: var(--text-muted);
+        padding: 1px 6px;
+        border-radius: 2px;
     }
 
     :global(.patch-item-actions) {

@@ -49,6 +49,10 @@ function replaceTextInNode(node: Node, search: string, replace: string): number 
 
   if (node.nodeType === Node.TEXT_NODE) {
     const val = node.nodeValue || '';
+    // 二重適用ガード: replace が search を包含し、既に置換後文字列が含まれている場合はスキップ
+    if (replace && replace.includes(search) && val.includes(replace)) {
+      return 0;
+    }
     if (val.includes(search)) {
       const parts = val.split(search);
       count += parts.length - 1;
@@ -56,6 +60,10 @@ function replaceTextInNode(node: Node, search: string, replace: string): number 
     } else {
       const normSearch = collapseWs(search);
       const normVal = collapseWs(val);
+      const normReplace = collapseWs(replace);
+      if (normReplace && normReplace.includes(normSearch) && normVal.includes(normReplace)) {
+        return 0;
+      }
       if (normSearch && normVal.includes(normSearch)) {
         // 前後の改行やインデント空白を保持しつつ置換
         const leadingWs = val.match(/^\s*/)?.[0] || '';
@@ -175,7 +183,7 @@ export async function initPatchRuntime(): Promise<void> {
   if (currentPath.startsWith('editor')) return;
 
   try {
-    const patches = await fetchPatches(currentPath);
+    const patches = await fetchPatches(currentPath, true);
     if (patches && patches.length > 0) {
       applyPatchesToDOM(patches);
     }

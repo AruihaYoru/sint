@@ -252,11 +252,14 @@ export async function deleteSpec(slug: string): Promise<{ success: boolean; erro
 
 // --- Patches API ---
 
-export async function fetchPatches(targetPath?: string): Promise<FilePatch[]> {
+export async function fetchPatches(targetPath?: string, activeOnly = false): Promise<FilePatch[]> {
   try {
     const url = new URL(`${getApiBaseUrl()}/api/patches`);
     if (targetPath) {
       url.searchParams.set('targetPath', targetPath);
+    }
+    if (activeOnly) {
+      url.searchParams.set('activeOnly', '1');
     }
     const res = await fetch(url.toString());
     if (!res.ok) return [];
