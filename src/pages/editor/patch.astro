@@ -2,94 +2,234 @@
 import Layout from '../../layouts/Layout.astro';
 ---
 
-<Layout title="SINT - PAGE PATCHER" description="Docs外ファイルのパッチング・マージング管理 (Admin 専用)">
+<Layout title="SINT - PAGE PATCHER" description="Docs外ファイルの差分パッチ管理 (Editor / Admin / Root)">
     <div class="patch-container sint-no-patch">
+        <!-- ヘッダー -->
         <header class="patch-header">
             <div>
                 <a href="/editor" class="back-link">&larr; DASHBOARD</a>
-                <span class="patch-badge">SINT PROTOCOL // ADMIN ONLY</span>
-                <h1 class="patch-title">PAGE PATCHER & MERGER</h1>
-                <p class="patch-subtitle">Gitアカウント不要でDocs外の静的ページ（文言・表記など）をパッチング・Vercelへ保存します</p>
+                <div class="header-badges">
+                    <span class="patch-badge">SINT PROTOCOL // PATCHER</span>
+                    <span class="role-badge">EDITOR+</span>
+                </div>
+                <h1 class="patch-title">PAGE PATCHER</h1>
+                <p class="patch-subtitle">非Docsページの文言差分管理・Vercel同期</p>
             </div>
             <div class="patch-header-actions">
-                <button type="button" id="refreshBtn" class="btn-secondary">RELOAD PATCHES</button>
+                <button type="button" id="refreshAllBtn" class="btn-secondary">
+                    <span class="material-symbols-outlined">refresh</span> RELOAD
+                </button>
             </div>
         </header>
 
+        <!-- メインワークベンチ（左：編集コントロール / 右：ライブプレビュー） -->
         <section class="patch-workbench">
-            <!-- パッチ作成フォーム -->
+            <!-- 左カラム：フォーム -->
             <div class="card patch-form-card">
-                <h2 class="card-title">CREATE NEW PATCH</h2>
+                <div class="card-header-row">
+                    <h2 class="card-title" id="formModeTitle">NEW PATCH</h2>
+                    <button type="button" id="cancelEditBtn" class="btn-small" style="display: none;">CANCEL</button>
+                </div>
+
+                <div id="editingBanner" class="editing-banner" style="display: none;">
+                    <span class="material-symbols-outlined">edit_note</span>
+                    <span>EXISTING PATCH EDIT MODE</span>
+                </div>
+
                 <form id="patchForm">
+                    <input type="hidden" id="editingPatchId" value="">
+                    <input type="hidden" id="editingCreatedAt" value="">
+
+                    <!-- 対象ページ -->
                     <div class="form-group">
-                        <label for="targetPath">TARGET FILE / PAGE PATH <span class="required">*</span></label>
-                        <select id="targetPath" class="input-field" required>
-                            <option value="index">Top Page (index / src/pages/index.astro)</option>
-                            <option value="faq">FAQ Page (faq / src/pages/faq.astro)</option>
-                            <option value="apply">Testament / Apply (apply / src/pages/apply.astro)</option>
-                            <option value="mofumofu">Mofumofu (src/pages/mofumofu.astro)</option>
-                            <option value="custom">-- Custom Path --</option>
-                        </select>
-                        <input type="text" id="customTargetPath" class="input-field" placeholder="e.g. src/pages/custom.astro" style="display: none; margin-top: 6px;">
+                        <label for="targetPath">TARGET <span class="required">*</span></label>
+                        <div class="target-select-row">
+                            <select id="targetPath" class="input-field" required>
+                                <option value="index">INDEX ( / )</option>
+                                <option value="faq">FAQ ( /faq )</option>
+                                <option value="apply">TESTAMENT ( /apply )</option>
+                                <option value="mofumofu">MOFUMOFU ( /mofumofu )</option>
+                                <option value="docs">DOCS ( /docs )</option>
+                                <option value="*">GLOBAL ( * )</option>
+                                <option value="custom">CUSTOM PATH</option>
+                            </select>
+                            <button type="button" id="openTextExplorerBtn" class="btn-secondary btn-explorer" title="ページ内テキスト一覧">
+                                <span class="material-symbols-outlined">list_alt</span> TEXT INDEX
+                            </button>
+                        </div>
+                        <input type="text" id="customTargetPath" class="input-field" placeholder="e.g. docs/rsa-encryption" style="display: none; margin-top: 8px;">
+                        <p class="field-hint" id="globalPathHint" style="display: none;">* GLOBAL対象。プレビューは / を表示中。</p>
                     </div>
 
-                    <div class="form-group">
-                        <label for="patchDesc">DESCRIPTION / 変更理由</label>
-                        <input type="text" id="patchDesc" class="input-field" placeholder="例: トップページのキャッチコピー文言の更新">
+                    <!-- テキスト検索一覧ドロワー（折りたたみ） -->
+                    <div id="textExplorerBox" class="text-explorer-box" style="display: none;">
+                        <div class="explorer-header">
+                            <span>TEXT INDEX (クリックで選択)</span>
+                            <button type="button" id="closeExplorerBtn" class="btn-icon">&times;</button>
+                        </div>
+                        <input type="text" id="explorerSearch" class="input-field" placeholder="Filter...">
+                        <div id="explorerList" class="explorer-list">
+                            <div class="explorer-empty">LOADING...</div>
+                        </div>
                     </div>
 
+                    <!-- 置換ルール -->
                     <div class="form-group">
                         <div class="label-row">
-                            <label>TEXT REPLACEMENT RULES (文言置換ルール)</label>
-                            <button type="button" id="addRuleBtn" class="btn-small">+ ADD RULE</button>
+                            <label>PATCH RULES</label>
+                            <button type="button" id="addRuleBtn" class="btn-small">+ ADD</button>
                         </div>
-                        <div id="rulesContainer" class="rules-container">
-                            <div class="rule-row">
-                                <div class="rule-col">
-                                    <span class="rule-label">FIND (検索する元の文言)</span>
-                                    <textarea class="input-field rule-search" rows="2" placeholder="置換したい既存の正確な文言" required></textarea>
-                                </div>
-                                <div class="rule-col">
-                                    <span class="rule-label">REPLACE (新しい文言)</span>
-                                    <textarea class="input-field rule-replace" rows="2" placeholder="置き換える文言" required></textarea>
-                                </div>
-                                <button type="button" class="btn-remove-rule" title="ルール削除">&times;</button>
-                            </div>
-                        </div>
+                        <div id="rulesContainer" class="rules-container"></div>
                     </div>
+
+                    <!-- メモ -->
+                    <div class="form-group">
+                        <label for="patchDesc">NOTE</label>
+                        <input type="text" id="patchDesc" class="input-field" placeholder="変更内容メモ（任意）">
+                    </div>
+
+                    <!-- Git形式リアルタイム差分 -->
+                    <details class="diff-preview-details">
+                        <summary>DIFF PREVIEW</summary>
+                        <pre id="liveDiffPreview" class="live-diff-pre">---</pre>
+                    </details>
 
                     <div class="form-actions">
                         <button type="submit" id="savePatchBtn" class="btn-primary">
-                            <span class="material-symbols-outlined">cloud_upload</span> SAVE PATCH TO VERCEL
+                            <span id="saveBtnLabel">COMMIT PATCH &nearr;</span>
                         </button>
                         <span id="formStatus" class="form-status"></span>
                     </div>
                 </form>
             </div>
 
-            <!-- 既存パッチ一覧 -->
-            <div class="card patch-list-card">
-                <div class="list-header">
-                    <h2 class="card-title">ACTIVE PATCHES (VERCEL)</h2>
+            <!-- 右カラム：ライブインタラクティブプレビュー -->
+            <div class="card preview-card">
+                <div class="preview-toolbar">
+                    <div class="toolbar-left">
+                        <button type="button" id="pickModeBtn" class="btn-toggle is-active" title="プレビュー上のテキストをクリックして選択">
+                            <span class="material-symbols-outlined">ads_click</span>
+                            <span>PICK: ON</span>
+                        </button>
+                        <div class="segmented-control">
+                            <button type="button" id="viewPatchedBtn" class="seg-btn is-active">PATCHED</button>
+                            <button type="button" id="viewRawBtn" class="seg-btn">RAW</button>
+                        </div>
+                    </div>
+                    <div class="toolbar-right">
+                        <button type="button" id="reloadPreviewBtn" class="btn-icon-box" title="Reload preview">
+                            <span class="material-symbols-outlined">refresh</span>
+                        </button>
+                        <a id="openLivePageLink" href="/" target="_blank" rel="noopener noreferrer" class="btn-icon-box" title="Open live page">
+                            <span class="material-symbols-outlined">open_in_new</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="preview-frame-wrapper">
+                    <div id="previewLoadingOverlay" class="preview-loading">
+                        <span>LOADING...</span>
+                    </div>
+                    <div id="pickToast" class="pick-toast" style="display: none;"></div>
+                    <iframe id="previewFrame" title="Live Page Preview" src="/?nopatch=1"></iframe>
+                </div>
+                <div class="preview-statusbar">
+                    <span id="previewUrlLabel">TARGET: /</span>
+                    <span id="previewApplyStats">---</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 下部：保存済みパッチ一覧 -->
+        <section class="card patch-list-section">
+            <div class="list-header">
+                <div class="list-title-wrap">
+                    <h2 class="card-title" style="margin: 0; border: none; padding: 0;">ACTIVE PATCHES</h2>
                     <span id="patchCountBadge" class="count-badge">0</span>
                 </div>
-                <div id="patchesLoading" class="loading-state">LOADING PATCHES...</div>
-                <div id="patchesList" class="patches-list" style="display: none;"></div>
-                <div id="patchesEmpty" class="empty-state" style="display: none;">
-                    <p>現在保存されているパッチはありません。</p>
+                <div class="list-filters">
+                    <button type="button" id="filterCurrentBtn" class="seg-btn">CURRENT</button>
+                    <button type="button" id="filterAllBtn" class="seg-btn is-active">ALL</button>
                 </div>
+            </div>
+
+            <div id="patchesLoading" class="loading-state">LOADING...</div>
+            <div id="patchesList" class="patches-grid" style="display: none;"></div>
+            <div id="patchesEmpty" class="empty-state" style="display: none;">
+                <p>NO PATCHES</p>
             </div>
         </section>
     </div>
 </Layout>
 
 <script>
-    import { getToken, verifySession, fetchPatches, savePatch, deletePatch } from '../../lib/api';
+    import { getToken, verifySession, fetchPatches, savePatch, deletePatch, type FilePatch } from '../../lib/api';
     import { canPatchFiles } from '../../data/authors';
+    import {
+        applyPatchesToDOM,
+        applyRulesToRoot,
+        countMatchesInRoot,
+        findMatchingElements,
+        type SearchReplaceRule,
+    } from '../../lib/patch-runtime';
 
     let currentUser: any = null;
+    let allSavedPatches: FilePatch[] = [];
+    let isPickMode = true;
+    let previewMode: 'patched' | 'raw' = 'patched';
+    let listFilter: 'all' | 'current' = 'all';
 
-    // Check Admin auth
+    // iframe 内の原文スナップショット
+    let iframeOriginalSnapshots = new Map<Text, string>();
+    let extractedTexts: { text: string; tag: string; node: Text }[] = [];
+    let iframeReady = false;
+    let focusedRuleIndex = 0;
+
+    // Elements
+    const targetPathSelect = document.getElementById('targetPath') as HTMLSelectElement;
+    const customTargetPathInput = document.getElementById('customTargetPath') as HTMLInputElement;
+    const globalPathHint = document.getElementById('globalPathHint') as HTMLElement;
+    const patchForm = document.getElementById('patchForm') as HTMLFormElement;
+    const patchDescInput = document.getElementById('patchDesc') as HTMLInputElement;
+    const editingPatchIdInput = document.getElementById('editingPatchId') as HTMLInputElement;
+    const editingCreatedAtInput = document.getElementById('editingCreatedAt') as HTMLInputElement;
+    const formModeTitle = document.getElementById('formModeTitle') as HTMLElement;
+    const editingBanner = document.getElementById('editingBanner') as HTMLElement;
+    const cancelEditBtn = document.getElementById('cancelEditBtn') as HTMLButtonElement;
+    const saveBtnLabel = document.getElementById('saveBtnLabel') as HTMLElement;
+
+    const rulesContainer = document.getElementById('rulesContainer') as HTMLElement;
+    const addRuleBtn = document.getElementById('addRuleBtn') as HTMLButtonElement;
+    const savePatchBtn = document.getElementById('savePatchBtn') as HTMLButtonElement;
+    const formStatus = document.getElementById('formStatus') as HTMLElement;
+    const liveDiffPreview = document.getElementById('liveDiffPreview') as HTMLElement;
+
+    const previewFrame = document.getElementById('previewFrame') as HTMLIFrameElement;
+    const previewLoadingOverlay = document.getElementById('previewLoadingOverlay') as HTMLElement;
+    const previewUrlLabel = document.getElementById('previewUrlLabel') as HTMLElement;
+    const previewApplyStats = document.getElementById('previewApplyStats') as HTMLElement;
+    const pickModeBtn = document.getElementById('pickModeBtn') as HTMLButtonElement;
+    const viewPatchedBtn = document.getElementById('viewPatchedBtn') as HTMLButtonElement;
+    const viewRawBtn = document.getElementById('viewRawBtn') as HTMLButtonElement;
+    const reloadPreviewBtn = document.getElementById('reloadPreviewBtn') as HTMLButtonElement;
+    const openLivePageLink = document.getElementById('openLivePageLink') as HTMLAnchorElement;
+    const pickToast = document.getElementById('pickToast') as HTMLElement;
+
+    const openTextExplorerBtn = document.getElementById('openTextExplorerBtn') as HTMLButtonElement;
+    const closeExplorerBtn = document.getElementById('closeExplorerBtn') as HTMLButtonElement;
+    const textExplorerBox = document.getElementById('textExplorerBox') as HTMLElement;
+    const explorerSearch = document.getElementById('explorerSearch') as HTMLInputElement;
+    const explorerList = document.getElementById('explorerList') as HTMLElement;
+
+    const refreshAllBtn = document.getElementById('refreshAllBtn') as HTMLButtonElement;
+    const patchesLoading = document.getElementById('patchesLoading') as HTMLElement;
+    const patchesList = document.getElementById('patchesList') as HTMLElement;
+    const patchesEmpty = document.getElementById('patchesEmpty') as HTMLElement;
+    const patchCountBadge = document.getElementById('patchCountBadge') as HTMLElement;
+    const filterCurrentBtn = document.getElementById('filterCurrentBtn') as HTMLButtonElement;
+    const filterAllBtn = document.getElementById('filterAllBtn') as HTMLButtonElement;
+
+    // Auth Check
     const token = getToken();
     if (!token) {
         window.location.href = '/editor/login?redirect=' + encodeURIComponent(window.location.pathname);
@@ -100,74 +240,605 @@ import Layout from '../../layouts/Layout.astro';
                 window.location.href = '/editor';
             } else {
                 currentUser = user;
-                loadPatches();
+                initWorkspace();
             }
         });
     }
 
-    // Elements
-    const targetPathSelect = document.getElementById('targetPath') as HTMLSelectElement;
-    const customTargetPathInput = document.getElementById('customTargetPath') as HTMLInputElement;
-    const patchForm = document.getElementById('patchForm') as HTMLFormElement;
-    const patchDescInput = document.getElementById('patchDesc') as HTMLInputElement;
-    const rulesContainer = document.getElementById('rulesContainer');
-    const addRuleBtn = document.getElementById('addRuleBtn');
-    const savePatchBtn = document.getElementById('savePatchBtn') as HTMLButtonElement;
-    const formStatus = document.getElementById('formStatus');
-    const refreshBtn = document.getElementById('refreshBtn');
+    function initWorkspace() {
+        addRuleRow('', '');
+        loadPatches();
+        loadTargetPreview();
+    }
 
-    const patchesLoading = document.getElementById('patchesLoading');
-    const patchesList = document.getElementById('patchesList');
-    const patchesEmpty = document.getElementById('patchesEmpty');
-    const patchCountBadge = document.getElementById('patchCountBadge');
+    // --- Path Helpers ---
+    function getSelectedTargetPath(): string {
+        if (targetPathSelect.value === 'custom') {
+            return customTargetPathInput.value.trim();
+        }
+        return targetPathSelect.value;
+    }
 
-    // Toggle custom path input
+    function normalizeTargetKey(raw: string): string {
+        let s = (raw || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        if (s === '*' || s === 'all') return '*';
+        s = s.replace(/^src\/pages\//, '').replace(/\.(astro|html)$/, '');
+        if (s === '' || s === 'index') return 'index';
+        return s.replace(/\/index$/, '') || 'index';
+    }
+
+    function targetToPreviewUrl(raw: string): { displayUrl: string; iframeUrl: string } {
+        const key = normalizeTargetKey(raw);
+        if (key === '*' || key === 'index') {
+            return { displayUrl: '/', iframeUrl: '/?nopatch=1' };
+        }
+        if (key === 'docs') {
+            return { displayUrl: '/docs/', iframeUrl: '/docs/?nopatch=1' };
+        }
+        const clean = '/' + key.replace(/^\/+/, '');
+        return { displayUrl: clean, iframeUrl: `${clean}?nopatch=1` };
+    }
+
+    function showToast(msg: string) {
+        if (!pickToast) return;
+        pickToast.textContent = msg;
+        pickToast.style.display = 'block';
+        clearTimeout((showToast as any)._timer);
+        (showToast as any)._timer = setTimeout(() => {
+            pickToast.style.display = 'none';
+        }, 2200);
+    }
+
+    // --- Rule Rows Management ---
+    function addRuleRow(search = '', replace = '', focusReplace = false): HTMLElement {
+        const row = document.createElement('div');
+        row.className = 'rule-row';
+        row.innerHTML = `
+            <div class="rule-row-top">
+                <span class="rule-index-label">RULE</span>
+                <span class="rule-match-badge is-checking">...</span>
+                <div class="rule-row-tools">
+                    <button type="button" class="btn-locate-rule" title="プレビューで位置を確認">
+                        <span class="material-symbols-outlined">my_location</span> LOCATE
+                    </button>
+                    <button type="button" class="btn-remove-rule" title="削除">&times;</button>
+                </div>
+            </div>
+            <div class="rule-fields">
+                <div class="rule-col">
+                    <span class="rule-label">BEFORE (FIND)</span>
+                    <textarea class="input-field rule-search" rows="2" placeholder="置換対象" required></textarea>
+                </div>
+                <div class="rule-arrow">&darr;</div>
+                <div class="rule-col">
+                    <span class="rule-label">AFTER (REPLACE)</span>
+                    <textarea class="input-field rule-replace" rows="2" placeholder="置換後"></textarea>
+                </div>
+            </div>
+        `;
+
+        const searchEl = row.querySelector('.rule-search') as HTMLTextAreaElement;
+        const replaceEl = row.querySelector('.rule-replace') as HTMLTextAreaElement;
+        searchEl.value = search;
+        replaceEl.value = replace;
+
+        const updateIndex = () => {
+            const rows = Array.from(rulesContainer.querySelectorAll('.rule-row'));
+            focusedRuleIndex = Math.max(0, rows.indexOf(row));
+        };
+
+        searchEl.addEventListener('focus', updateIndex);
+        replaceEl.addEventListener('focus', updateIndex);
+        searchEl.addEventListener('input', () => refreshPreviewAndMatches());
+        replaceEl.addEventListener('input', () => refreshPreviewAndMatches());
+
+        row.querySelector('.btn-locate-rule')?.addEventListener('click', () => {
+            locateTextInPreview(searchEl.value);
+        });
+
+        row.querySelector('.btn-remove-rule')?.addEventListener('click', () => {
+            const rows = rulesContainer.querySelectorAll('.rule-row');
+            if (rows.length > 1) {
+                row.remove();
+                renumberRules();
+                refreshPreviewAndMatches();
+            } else {
+                searchEl.value = '';
+                replaceEl.value = '';
+                refreshPreviewAndMatches();
+            }
+        });
+
+        rulesContainer.appendChild(row);
+        renumberRules();
+        refreshPreviewAndMatches();
+
+        if (focusReplace) {
+            setTimeout(() => {
+                replaceEl.focus();
+                replaceEl.select();
+            }, 50);
+        }
+        return row;
+    }
+
+    function renumberRules() {
+        rulesContainer.querySelectorAll('.rule-row').forEach((row, idx) => {
+            const label = row.querySelector('.rule-index-label');
+            if (label) label.textContent = `RULE #${idx + 1}`;
+        });
+    }
+
+    function getCurrentFormRules(): SearchReplaceRule[] {
+        const rules: SearchReplaceRule[] = [];
+        rulesContainer.querySelectorAll('.rule-row').forEach(row => {
+            const s = (row.querySelector('.rule-search') as HTMLTextAreaElement)?.value || '';
+            const r = (row.querySelector('.rule-replace') as HTMLTextAreaElement)?.value || '';
+            if (s.trim()) {
+                rules.push({ search: s, replace: r });
+            }
+        });
+        return rules;
+    }
+
+    function applyPickedTextToForm(pickedText: string) {
+        const rows = Array.from(rulesContainer.querySelectorAll('.rule-row'));
+        // フォーカス中のルールまたは空のルールがあればそれを使う
+        let targetRow = rows[focusedRuleIndex];
+        const emptyRow = rows.find(r => !(r.querySelector('.rule-search') as HTMLTextAreaElement)?.value.trim());
+
+        if (targetRow && !(targetRow.querySelector('.rule-search') as HTMLTextAreaElement)?.value.trim()) {
+            // keep targetRow
+        } else if (emptyRow) {
+            targetRow = emptyRow;
+        } else {
+            targetRow = addRuleRow(pickedText, pickedText, true);
+            focusedRuleIndex = rulesContainer.querySelectorAll('.rule-row').length - 1;
+            showToast(`PICKED: "${pickedText.slice(0, 24)}${pickedText.length > 24 ? '...' : ''}"`);
+            return;
+        }
+
+        const searchEl = targetRow.querySelector('.rule-search') as HTMLTextAreaElement;
+        const replaceEl = targetRow.querySelector('.rule-replace') as HTMLTextAreaElement;
+        searchEl.value = pickedText;
+        replaceEl.value = pickedText;
+        refreshPreviewAndMatches();
+        setTimeout(() => {
+            replaceEl.focus();
+            replaceEl.select();
+        }, 30);
+        showToast(`PICKED: "${pickedText.slice(0, 24)}${pickedText.length > 24 ? '...' : ''}"`);
+    }
+
+    addRuleBtn?.addEventListener('click', () => {
+        const newRow = addRuleRow('', '');
+        focusedRuleIndex = rulesContainer.querySelectorAll('.rule-row').length - 1;
+        (newRow.querySelector('.rule-search') as HTMLTextAreaElement)?.focus();
+    });
+
+    // --- Live Preview & Iframe Integration ---
+    function loadTargetPreview() {
+        const target = getSelectedTargetPath();
+        if (!target) return;
+
+        const { displayUrl, iframeUrl } = targetToPreviewUrl(target);
+        previewUrlLabel.textContent = `TARGET: ${displayUrl}`;
+        openLivePageLink.href = displayUrl;
+        globalPathHint.style.display = normalizeTargetKey(target) === '*' ? 'block' : 'none';
+
+        iframeReady = false;
+        previewLoadingOverlay.style.display = 'flex';
+        previewApplyStats.textContent = 'LOADING...';
+        previewFrame.src = iframeUrl;
+    }
+
+    function snapshotIframeTexts(doc: Document) {
+        iframeOriginalSnapshots.clear();
+        extractedTexts = [];
+        const seenTexts = new Set<string>();
+
+        const walk = (node: Node) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+                const val = node.nodeValue || '';
+                iframeOriginalSnapshots.set(node as Text, val);
+                const collapsed = val.replace(/\s+/g, ' ').trim();
+                if (collapsed.length >= 2 && !seenTexts.has(collapsed)) {
+                    const parentTag = node.parentElement?.tagName || 'TEXT';
+                    // 構造テキストのみ一覧化
+                    if (!['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(parentTag)) {
+                        seenTexts.add(collapsed);
+                        extractedTexts.push({ text: collapsed, tag: parentTag, node: node as Text });
+                    }
+                }
+            } else {
+                const name = node.nodeName;
+                if (name === 'SCRIPT' || name === 'STYLE' || name === 'NOSCRIPT') return;
+                const el = node as HTMLElement;
+                if (el.id === 'sidenav' || el.classList?.contains('sint-framework-header')) {
+                    // ヘッダー等は「全ページ共通(*)」時のみ優先表示でもよいが、基本含めてもOK
+                }
+                for (let i = 0; i < node.childNodes.length; i++) {
+                    walk(node.childNodes[i]);
+                }
+            }
+        };
+
+        if (doc.body) {
+            walk(doc.body);
+        }
+        renderExplorerList(explorerSearch?.value || '');
+    }
+
+    function restoreIframeTexts() {
+        iframeOriginalSnapshots.forEach((origVal, textNode) => {
+            if (textNode.nodeValue !== origVal) {
+                textNode.nodeValue = origVal;
+            }
+        });
+    }
+
+    function refreshPreviewAndMatches() {
+        const rules = getCurrentFormRules();
+        updateLiveDiffBox(rules);
+
+        const doc = previewFrame.contentDocument;
+        if (!iframeReady || !doc?.body) {
+            // iframe 未読込時はバッジを待機状態にする
+            rulesContainer.querySelectorAll('.rule-match-badge').forEach(b => {
+                b.className = 'rule-match-badge is-checking';
+                b.textContent = '...';
+            });
+            return;
+        }
+
+        // 1. まず元の状態に完全復元
+        restoreIframeTexts();
+
+        // 2. プレビューモードに応じて既存パッチを適用（編集中のパッチ自体は除外して重複適用を防ぐ）
+        let savedApplied = 0;
+        let draftApplied = 0;
+        const currentKey = normalizeTargetKey(getSelectedTargetPath());
+        const editingId = editingPatchIdInput.value;
+
+        if (previewMode === 'patched') {
+            const relevantSaved = allSavedPatches.filter(p => {
+                if (editingId && p.id === editingId) return false;
+                const pKey = normalizeTargetKey(p.targetPath);
+                return pKey === '*' || pKey === currentKey;
+            });
+            savedApplied = applyPatchesToDOM(relevantSaved, doc);
+        }
+
+        // 3. 入力中の各ルールの「一致件数」を現在のベースDOMに対してチェック！
+        const rows = Array.from(rulesContainer.querySelectorAll('.rule-row'));
+        rows.forEach(row => {
+            const searchVal = (row.querySelector('.rule-search') as HTMLTextAreaElement)?.value || '';
+            const badge = row.querySelector('.rule-match-badge') as HTMLElement;
+            if (!badge) return;
+
+            if (!searchVal.trim()) {
+                badge.className = 'rule-match-badge is-empty';
+                badge.textContent = 'EMPTY';
+                return;
+            }
+
+            const count = countMatchesInRoot(doc.body, searchVal);
+            if (count > 0) {
+                badge.className = 'rule-match-badge is-ok';
+                badge.textContent = `MATCH: ${count}`;
+            } else {
+                badge.className = 'rule-match-badge is-warn';
+                badge.textContent = 'NO MATCH';
+            }
+        });
+
+        // 4. 変更後プレビューモードなら入力中ルールもライブ適用！
+        if (previewMode === 'patched') {
+            draftApplied = applyRulesToRoot(doc.body, rules);
+            previewApplyStats.textContent = `ACTIVE: ${savedApplied} / DRAFT: ${draftApplied}`;
+        } else {
+            previewApplyStats.textContent = 'MODE: RAW';
+        }
+    }
+
+    function updateLiveDiffBox(rules: SearchReplaceRule[]) {
+        const target = getSelectedTargetPath() || 'index';
+        if (rules.length === 0) {
+            liveDiffPreview.textContent = '---';
+            return;
+        }
+        let diffText = `--- a/${target}\n+++ b/${target}\n`;
+        rules.forEach(r => {
+            diffText += `@@ -1 +1 @@\n- ${r.search.replace(/\n/g, '\n- ')}\n+ ${(r.replace ?? '').replace(/\n/g, '\n+ ')}\n`;
+        });
+        liveDiffPreview.textContent = diffText;
+    }
+
+    function locateTextInPreview(search: string) {
+        if (!search.trim()) return;
+        const doc = previewFrame.contentDocument;
+        if (!iframeReady || !doc?.body) return;
+
+        const els = findMatchingElements(doc.body, search);
+        if (els.length === 0) {
+            showToast('NO MATCH IN PREVIEW');
+            return;
+        }
+        const targetEl = els[0];
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetEl.classList.add('sint-pick-flash');
+        setTimeout(() => targetEl.classList.remove('sint-pick-flash'), 1500);
+    }
+
+    // iframe Load Hook
+    previewFrame?.addEventListener('load', () => {
+        previewLoadingOverlay.style.display = 'none';
+        const doc = previewFrame.contentDocument;
+        if (!doc) return;
+
+        iframeReady = true;
+
+        // プレビュー用CSS注入（スクロールアニメ即表示 & ホバーハイライト）
+        if (!doc.getElementById('sint-patcher-preview-style')) {
+            const style = doc.createElement('style');
+            style.id = 'sint-patcher-preview-style';
+            style.textContent = `
+                .reveal-up, [class*="reveal-"] {
+                    opacity: 1 !important;
+                    transform: none !important;
+                    transition: none !important;
+                }
+                .sint-pick-hover {
+                    outline: 1px dashed #000000 !important;
+                    outline-offset: 2px !important;
+                    background-color: rgba(0, 0, 0, 0.05) !important;
+                    cursor: crosshair !important;
+                }
+                .sint-pick-flash {
+                    outline: 2px solid #000000 !important;
+                    outline-offset: 3px !important;
+                    background-color: rgba(0, 0, 0, 0.12) !important;
+                    transition: outline 0.3s, background-color 0.3s;
+                }
+            `;
+            doc.head.appendChild(style);
+        }
+
+        doc.querySelectorAll('[class*="reveal-"]').forEach(el => el.classList.add('is-revealed'));
+
+        snapshotIframeTexts(doc);
+        setupIframePicker(doc);
+        refreshPreviewAndMatches();
+    });
+
+    function setupIframePicker(doc: Document) {
+        let hoveredEl: HTMLElement | null = null;
+
+        const clearHover = () => {
+            if (hoveredEl) {
+                hoveredEl.classList.remove('sint-pick-hover');
+                hoveredEl = null;
+            }
+        };
+
+        doc.addEventListener('mouseover', (e) => {
+            if (!isPickMode) return;
+            const target = e.target as HTMLElement;
+            if (!target || target === doc.body || target === doc.documentElement) {
+                clearHover();
+                return;
+            }
+            if (!target.textContent || !target.textContent.trim()) {
+                clearHover();
+                return;
+            }
+            if (hoveredEl !== target) {
+                clearHover();
+                hoveredEl = target;
+                hoveredEl.classList.add('sint-pick-hover');
+            }
+        }, true);
+
+        doc.addEventListener('mouseout', () => {
+            if (!isPickMode) return;
+            clearHover();
+        }, true);
+
+        doc.addEventListener('click', (e) => {
+            if (!isPickMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            let pickedText = '';
+
+            // カーソル直下のテキストノードを精密取得
+            const anyDoc = doc as any;
+            if (typeof doc.caretRangeFromPoint === 'function') {
+                const range = doc.caretRangeFromPoint(e.clientX, e.clientY);
+                if (range && range.startContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
+                    const txt = (range.startContainer.nodeValue || '').replace(/\s+/g, ' ').trim();
+                    if (txt) pickedText = txt;
+                }
+            } else if (typeof anyDoc.caretPositionFromPoint === 'function') {
+                const pos = anyDoc.caretPositionFromPoint(e.clientX, e.clientY);
+                if (pos && pos.offsetNode && pos.offsetNode.nodeType === Node.TEXT_NODE) {
+                    const txt = (pos.offsetNode.nodeValue || '').replace(/\s+/g, ' ').trim();
+                    if (txt) pickedText = txt;
+                }
+            }
+
+            // フォールバック：クリックされた要素のテキストノードを探す
+            if (!pickedText) {
+                const target = e.target as HTMLElement;
+                if (target) {
+                    for (let i = 0; i < target.childNodes.length; i++) {
+                        const child = target.childNodes[i];
+                        if (child.nodeType === Node.TEXT_NODE && child.nodeValue?.trim()) {
+                            pickedText = child.nodeValue.replace(/\s+/g, ' ').trim();
+                            break;
+                        }
+                    }
+                    if (!pickedText && target.textContent?.trim()) {
+                        pickedText = target.textContent.replace(/\s+/g, ' ').trim();
+                    }
+                }
+            }
+
+            if (pickedText) {
+                const target = e.target as HTMLElement;
+                target?.classList.add('sint-pick-flash');
+                setTimeout(() => target?.classList.remove('sint-pick-flash'), 800);
+                applyPickedTextToForm(pickedText);
+            }
+        }, true);
+    }
+
+    // --- Text Explorer Drawer ---
+    function renderExplorerList(query: string) {
+        if (!explorerList) return;
+        const q = query.trim().toLowerCase();
+        const filtered = q
+            ? extractedTexts.filter(item => item.text.toLowerCase().includes(q))
+            : extractedTexts;
+
+        if (filtered.length === 0) {
+            explorerList.innerHTML = '<div class="explorer-empty">一致する文言が見つかりません</div>';
+            return;
+        }
+
+        explorerList.innerHTML = '';
+        filtered.slice(0, 80).forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'explorer-item';
+            btn.innerHTML = `<span class="explorer-tag">${escapeHtml(item.tag)}</span><span class="explorer-text">${escapeHtml(item.text)}</span>`;
+            btn.addEventListener('click', () => {
+                // 現在プレビューに表示されている文字列（パッチ後 or 原文）を使う
+                const activeText = (item.node.nodeValue || item.text).replace(/\s+/g, ' ').trim();
+                applyPickedTextToForm(activeText || item.text);
+                locateTextInPreview(activeText || item.text);
+            });
+            explorerList.appendChild(btn);
+        });
+    }
+
+    openTextExplorerBtn?.addEventListener('click', () => {
+        const isHidden = textExplorerBox.style.display === 'none';
+        textExplorerBox.style.display = isHidden ? 'block' : 'none';
+        if (isHidden) explorerSearch?.focus();
+    });
+
+    closeExplorerBtn?.addEventListener('click', () => {
+        textExplorerBox.style.display = 'none';
+    });
+
+    explorerSearch?.addEventListener('input', () => {
+        renderExplorerList(explorerSearch.value);
+    });
+
+    // --- Toolbar & Target Controls ---
+    pickModeBtn?.addEventListener('click', () => {
+        isPickMode = !isPickMode;
+        pickModeBtn.classList.toggle('is-active', isPickMode);
+        const span = pickModeBtn.querySelector('span:last-child');
+        if (span) span.textContent = isPickMode ? 'PICK: ON' : 'PICK: OFF';
+        if (!isPickMode && previewFrame.contentDocument) {
+            previewFrame.contentDocument.querySelectorAll('.sint-pick-hover').forEach(el => el.classList.remove('sint-pick-hover'));
+        }
+    });
+
+    viewPatchedBtn?.addEventListener('click', () => {
+        previewMode = 'patched';
+        viewPatchedBtn.classList.add('is-active');
+        viewRawBtn.classList.remove('is-active');
+        refreshPreviewAndMatches();
+    });
+
+    viewRawBtn?.addEventListener('click', () => {
+        previewMode = 'raw';
+        viewRawBtn.classList.add('is-active');
+        viewPatchedBtn.classList.remove('is-active');
+        refreshPreviewAndMatches();
+    });
+
+    reloadPreviewBtn?.addEventListener('click', loadTargetPreview);
+
     targetPathSelect?.addEventListener('change', () => {
         if (targetPathSelect.value === 'custom') {
             customTargetPathInput.style.display = 'block';
             customTargetPathInput.required = true;
+            customTargetPathInput.focus();
         } else {
             customTargetPathInput.style.display = 'none';
             customTargetPathInput.required = false;
+            loadTargetPreview();
+            renderSavedPatches();
         }
     });
 
-    // Add search-replace rule row
-    addRuleBtn?.addEventListener('click', () => {
-        const row = document.createElement('div');
-        row.className = 'rule-row';
-        row.innerHTML = `
-            <div class="rule-col">
-                <span class="rule-label">FIND (検索する元の文言)</span>
-                <textarea class="input-field rule-search" rows="2" placeholder="置換したい既存の正確な文言" required></textarea>
-            </div>
-            <div class="rule-col">
-                <span class="rule-label">REPLACE (新しい文言)</span>
-                <textarea class="input-field rule-replace" rows="2" placeholder="置き換える文言" required></textarea>
-            </div>
-            <button type="button" class="btn-remove-rule" title="ルール削除">&times;</button>
-        `;
-        rulesContainer?.appendChild(row);
-        bindRemoveRuleBtns();
+    let customDebounce: any = null;
+    customTargetPathInput?.addEventListener('input', () => {
+        clearTimeout(customDebounce);
+        customDebounce = setTimeout(() => {
+            loadTargetPreview();
+            renderSavedPatches();
+        }, 600);
     });
 
-    function bindRemoveRuleBtns() {
-        document.querySelectorAll('.btn-remove-rule').forEach(btn => {
-            btn.onclick = (e) => {
-                const target = e.target as HTMLElement;
-                const row = target.closest('.rule-row');
-                const totalRows = document.querySelectorAll('.rule-row').length;
-                if (totalRows > 1) {
-                    row?.remove();
-                } else {
-                    alert('最低1つの置換ルールが必要です。');
-                }
-            };
-        });
-    }
-    bindRemoveRuleBtns();
+    // --- Edit Existing Patch Mode ---
+    function startEditPatch(patch: FilePatch) {
+        editingPatchIdInput.value = patch.id;
+        editingCreatedAtInput.value = patch.createdAt;
+        patchDescInput.value = patch.description || '';
 
-    // Load Patches
+        // ターゲット選択の復元
+        const normKey = normalizeTargetKey(patch.targetPath);
+        const optionExists = Array.from(targetPathSelect.options).some(opt => opt.value === normKey);
+        if (optionExists) {
+            targetPathSelect.value = normKey;
+            customTargetPathInput.style.display = 'none';
+            customTargetPathInput.required = false;
+        } else {
+            targetPathSelect.value = 'custom';
+            customTargetPathInput.style.display = 'block';
+            customTargetPathInput.required = true;
+            customTargetPathInput.value = patch.targetPath;
+        }
+
+        // ルール一覧の復元
+        rulesContainer.innerHTML = '';
+        if (patch.searchReplace && patch.searchReplace.length > 0) {
+            patch.searchReplace.forEach(r => addRuleRow(r.search, r.replace));
+        } else {
+            addRuleRow('', '');
+        }
+
+        formModeTitle.textContent = 'EDIT PATCH';
+        editingBanner.style.display = 'flex';
+        cancelEditBtn.style.display = 'inline-block';
+        saveBtnLabel.textContent = 'UPDATE PATCH ↗';
+
+        loadTargetPreview();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function exitEditMode() {
+        editingPatchIdInput.value = '';
+        editingCreatedAtInput.value = '';
+        patchDescInput.value = '';
+        rulesContainer.innerHTML = '';
+        addRuleRow('', '');
+
+        formModeTitle.textContent = 'NEW PATCH';
+        editingBanner.style.display = 'none';
+        cancelEditBtn.style.display = 'none';
+        saveBtnLabel.textContent = 'COMMIT PATCH ↗';
+        refreshPreviewAndMatches();
+    }
+
+    cancelEditBtn?.addEventListener('click', exitEditMode);
+
+    // --- Saved Patches List ---
     async function loadPatches() {
         if (!patchesLoading || !patchesList || !patchesEmpty || !patchCountBadge) return;
         patchesLoading.style.display = 'block';
@@ -175,132 +846,155 @@ import Layout from '../../layouts/Layout.astro';
         patchesEmpty.style.display = 'none';
 
         try {
-            const patches = await fetchPatches();
+            allSavedPatches = await fetchPatches();
             patchesLoading.style.display = 'none';
-            patchCountBadge.textContent = String(patches.length);
-
-            if (patches.length === 0) {
-                patchesEmpty.style.display = 'block';
-                return;
-            }
-
-            patchesList.style.display = 'flex';
-            patchesList.innerHTML = '';
-
-            patches.forEach(p => {
-                const card = document.createElement('div');
-                card.className = 'patch-item';
-                
-                const ruleCount = p.searchReplace ? p.searchReplace.length : 0;
-                const rulesHtml = (p.searchReplace || []).map(r => `
-                    <div class="patch-rule-preview">
-                        <div class="rule-prev-diff red">- ${escapeHtml(r.search)}</div>
-                        <div class="rule-prev-diff green">+ ${escapeHtml(r.replace)}</div>
-                    </div>
-                `).join('');
-
-                card.innerHTML = `
-                    <div class="patch-item-header">
-                        <div class="patch-target-tag">${escapeHtml(p.targetPath)}</div>
-                        <button type="button" class="btn-delete-patch" data-id="${p.id}">DELETE</button>
-                    </div>
-                    <div class="patch-item-title">${escapeHtml(p.description || '(No description)')}</div>
-                    <div class="patch-item-meta">
-                        Author: <strong>${escapeHtml(p.author)}</strong> | Updated: ${new Date(p.updatedAt).toLocaleString('ja-JP')}
-                    </div>
-                    <div class="patch-item-rules">
-                        ${rulesHtml}
-                    </div>
-                `;
-
-                patchesList.appendChild(card);
-            });
-
-            // Bind delete buttons
-            document.querySelectorAll('.btn-delete-patch').forEach(b => {
-                b.addEventListener('click', async (e) => {
-                    const btn = e.target as HTMLButtonElement;
-                    const id = btn.getAttribute('data-id');
-                    if (!id) return;
-                    if (!confirm(`パッチ "${id}" を削除しますか？`)) return;
-
-                    btn.disabled = true;
-                    btn.textContent = 'DELETING...';
-                    const res = await deletePatch(id);
-                    if (res.success) {
-                        loadPatches();
-                    } else {
-                        alert(res.error || '削除失敗');
-                        btn.disabled = false;
-                        btn.textContent = 'DELETE';
-                    }
-                });
-            });
-
+            renderSavedPatches();
+            refreshPreviewAndMatches();
         } catch (err: any) {
             patchesLoading.style.display = 'none';
             patchesEmpty.style.display = 'block';
-            patchesEmpty.innerHTML = `<p style="color: red;">パッチ取得エラー: ${escapeHtml(err.message)}</p>`;
+            patchesEmpty.innerHTML = `<p style="color: var(--text-color);">ERROR: ${escapeHtml(err.message)}</p>`;
         }
     }
 
-    refreshBtn?.addEventListener('click', loadPatches);
+    function renderSavedPatches() {
+        const currentKey = normalizeTargetKey(getSelectedTargetPath());
+        const displayPatches = listFilter === 'current'
+            ? allSavedPatches.filter(p => {
+                const k = normalizeTargetKey(p.targetPath);
+                return k === currentKey || k === '*';
+            })
+            : allSavedPatches;
 
-    // Save Patch
-    patchForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!savePatchBtn || !formStatus) return;
+        patchCountBadge.textContent = String(displayPatches.length);
 
-        const targetPath = targetPathSelect.value === 'custom' 
-            ? customTargetPathInput.value.trim() 
-            : targetPathSelect.value;
-
-        if (!targetPath) {
-            alert('ターゲットパスを指定してください。');
+        if (displayPatches.length === 0) {
+            patchesList.style.display = 'none';
+            patchesEmpty.style.display = 'block';
             return;
         }
 
-        const rules: { search: string; replace: string }[] = [];
-        document.querySelectorAll('.rule-row').forEach(row => {
-            const s = (row.querySelector('.rule-search') as HTMLTextAreaElement)?.value || '';
-            const r = (row.querySelector('.rule-replace') as HTMLTextAreaElement)?.value || '';
-            if (s.trim()) {
-                rules.push({ search: s, replace: r });
-            }
-        });
+        patchesEmpty.style.display = 'none';
+        patchesList.style.display = 'grid';
+        patchesList.innerHTML = '';
 
+        displayPatches.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'patch-item';
+
+            const rulesHtml = (p.searchReplace || []).map(r => `
+                <div class="patch-rule-preview">
+                    <div class="rule-prev-diff red">- ${escapeHtml(r.search)}</div>
+                    <div class="rule-prev-diff green">+ ${escapeHtml(r.replace)}</div>
+                </div>
+            `).join('');
+
+            const targetDisplay = normalizeTargetKey(p.targetPath) === '*' ? 'GLOBAL (*)' : p.targetPath;
+
+            card.innerHTML = `
+                <div class="patch-item-header">
+                    <div class="patch-target-tag">${escapeHtml(targetDisplay)}</div>
+                    <div class="patch-item-actions">
+                        <button type="button" class="btn-edit-patch">EDIT</button>
+                        <button type="button" class="btn-delete-patch" data-id="${p.id}">REVERT</button>
+                    </div>
+                </div>
+                <div class="patch-item-title">${escapeHtml(p.description || '—')}</div>
+                <div class="patch-item-meta">
+                    ${escapeHtml(p.author)} // ${new Date(p.updatedAt).toLocaleString('ja-JP')}
+                </div>
+                <div class="patch-item-rules">
+                    ${rulesHtml}
+                </div>
+            `;
+
+            card.querySelector('.btn-edit-patch')?.addEventListener('click', () => startEditPatch(p));
+            card.querySelector('.btn-delete-patch')?.addEventListener('click', async (e) => {
+                const btn = e.target as HTMLButtonElement;
+                if (!confirm(`パッチを削除し元の状態に戻しますか？ (${targetDisplay})`)) return;
+                btn.disabled = true;
+                btn.textContent = '...';
+                const res = await deletePatch(p.id);
+                if (res.success) {
+                    if (editingPatchIdInput.value === p.id) {
+                        exitEditMode();
+                    }
+                    await loadPatches();
+                    showToast('REVERTED');
+                } else {
+                    alert(res.error || '削除失敗');
+                    btn.disabled = false;
+                    btn.textContent = 'REVERT';
+                }
+            });
+
+            patchesList.appendChild(card);
+        });
+    }
+
+    filterCurrentBtn?.addEventListener('click', () => {
+        listFilter = 'current';
+        filterCurrentBtn.classList.add('is-active');
+        filterAllBtn.classList.remove('is-active');
+        renderSavedPatches();
+    });
+
+    filterAllBtn?.addEventListener('click', () => {
+        listFilter = 'all';
+        filterAllBtn.classList.add('is-active');
+        filterCurrentBtn.classList.remove('is-active');
+        renderSavedPatches();
+    });
+
+    refreshAllBtn?.addEventListener('click', () => {
+        loadPatches();
+        loadTargetPreview();
+    });
+
+    // --- Submit Save Patch ---
+    patchForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const targetPath = getSelectedTargetPath();
+        if (!targetPath) {
+            alert('編集対象のページを選択または入力してください。');
+            return;
+        }
+
+        const rules = getCurrentFormRules();
         if (rules.length === 0) {
-            alert('有効な置換ルールを入力してください。');
+            alert('最低1つ以上の「変更前の文言」を入力してください。');
             return;
         }
 
         savePatchBtn.disabled = true;
-        formStatus.textContent = 'SAVING TO VERCEL...';
+        formStatus.textContent = 'COMMITTING...';
         formStatus.style.color = 'var(--text-muted)';
 
-        // Unified diff 形式の生成
-        let diffText = `--- a/${targetPath}\n+++ b/${targetPath}\n`;
-        rules.forEach(r => {
-            diffText += `@@ -1 +1 @@\n- ${r.search.replace(/\n/g, '\n- ')}\n+ ${r.replace.replace(/\n/g, '\n+ ')}\n`;
-        });
-
-        const res = await savePatch({
+        const diffText = liveDiffPreview.textContent || '';
+        const payload: any = {
             targetPath,
-            description: patchDescInput.value,
+            description: patchDescInput.value.trim(),
             diff: diffText,
             searchReplace: rules,
-        });
+        };
 
+        if (editingPatchIdInput.value) {
+            payload.id = editingPatchIdInput.value;
+            payload.createdAt = editingCreatedAtInput.value || undefined;
+        }
+
+        const res = await savePatch(payload);
         savePatchBtn.disabled = false;
+
         if (res.success) {
-            formStatus.textContent = '✓ SAVED SUCCESSFULLY';
-            formStatus.style.color = '#10b981';
-            patchDescInput.value = '';
-            loadPatches();
-            setTimeout(() => { formStatus.textContent = ''; }, 3000);
+            formStatus.textContent = 'COMMITTED';
+            formStatus.style.color = 'var(--text-color)';
+            exitEditMode();
+            await loadPatches();
+            setTimeout(() => { formStatus.textContent = ''; }, 3500);
         } else {
-            formStatus.textContent = `ERROR: ${res.error || 'Failed'}`;
-            formStatus.style.color = '#ef4444';
+            formStatus.textContent = `ERROR: ${res.error || 'FAILED'}`;
+            formStatus.style.color = 'var(--text-muted)';
         }
     });
 
@@ -315,124 +1009,185 @@ import Layout from '../../layouts/Layout.astro';
 
 <style>
     .patch-container {
-        max-width: 1200px;
-        margin: 2rem auto 5rem;
+        max-width: 1440px;
+        margin: 1.5rem auto 5rem;
         padding: 0 1.5rem;
-        font-family: var(--font-en, monospace);
+        font-family: var(--font-jp, sans-serif);
     }
 
     .patch-header {
         display: flex;
         justify-content: space-between;
         align-items: flex-end;
-        padding-bottom: 1.5rem;
-        border-bottom: 1px solid var(--border-color);
-        margin-bottom: 2rem;
+        flex-wrap: wrap;
+        gap: 1rem;
+        padding-bottom: 1.2rem;
+        border-bottom: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        margin-bottom: 1.2rem;
     }
 
     .back-link {
-        font-size: 0.8rem;
+        font-family: var(--font-en, monospace);
+        font-size: 0.78rem;
         font-weight: 700;
         letter-spacing: 0.1em;
         color: var(--text-muted);
         text-decoration: none;
         display: inline-block;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.4rem;
     }
 
     .back-link:hover {
         color: var(--text-color);
     }
 
-    .patch-badge {
-        display: inline-block;
+    .header-badges {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 0.4rem;
+    }
+
+    .patch-badge, .role-badge {
+        font-family: var(--font-en, monospace);
         font-size: 0.65rem;
         font-weight: 700;
-        letter-spacing: 0.15em;
-        color: #ef4444;
-        border: 1px solid #ef4444;
-        padding: 2px 6px;
+        letter-spacing: 0.12em;
+        padding: 2px 7px;
         border-radius: 2px;
-        margin-bottom: 0.5rem;
+    }
+
+    .patch-badge {
+        border: 1px solid color-mix(in srgb, var(--border-color) 35%, transparent);
+        color: var(--text-color);
+    }
+
+    .role-badge {
+        background: var(--text-color);
+        color: var(--bg-color);
+        border: 1px solid var(--text-color);
     }
 
     .patch-title {
+        font-family: var(--font-en, sans-serif);
         font-size: 2rem;
-        font-weight: 900;
+        font-weight: 800;
         letter-spacing: -0.02em;
         margin: 0;
         line-height: 1.1;
     }
 
     .patch-subtitle {
-        font-size: 0.85rem;
+        font-size: 0.9rem;
         color: var(--text-muted);
         margin: 0.4rem 0 0 0;
     }
 
+    /* ワークベンチ */
     .patch-workbench {
         display: grid;
-        grid-template-columns: 1.1fr 0.9fr;
-        gap: 2rem;
+        grid-template-columns: 470px 1fr;
+        gap: 1.5rem;
+        align-items: start;
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 1080px) {
         .patch-workbench {
             grid-template-columns: 1fr;
         }
     }
 
     .card {
-        background: var(--bg-card, rgba(255, 255, 255, 0.02));
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        padding: 1.5rem;
+        background: var(--bg-color);
+        border: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        border-radius: 2px;
+        padding: 1.25rem;
+    }
+
+    .card-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px dashed color-mix(in srgb, var(--border-color) 20%, transparent);
+        padding-bottom: 0.6rem;
+        margin-bottom: 1rem;
     }
 
     .card-title {
-        font-size: 0.95rem;
+        font-size: 1rem;
         font-weight: 800;
-        letter-spacing: 0.1em;
-        margin-top: 0;
-        margin-bottom: 1.2rem;
-        border-bottom: 1px dashed var(--border-color);
-        padding-bottom: 0.6rem;
+        margin: 0;
+    }
+
+    .editing-banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: color-mix(in srgb, var(--text-color) 6%, transparent);
+        color: var(--text-color);
+        border: 1px solid var(--text-color);
+        padding: 8px 10px;
+        border-radius: 2px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        margin-bottom: 1rem;
     }
 
     .form-group {
-        margin-bottom: 1.2rem;
+        margin-bottom: 1.15rem;
     }
 
     .form-group label {
         display: block;
-        font-size: 0.72rem;
+        font-size: 0.75rem;
         font-weight: 700;
-        letter-spacing: 0.1em;
-        color: var(--text-muted);
+        letter-spacing: 0.06em;
+        color: var(--text-color);
         margin-bottom: 0.4rem;
     }
 
     .required {
-        color: #ef4444;
+        color: var(--text-muted);
     }
 
-    .label-row {
+    .field-hint {
+        font-size: 0.73rem;
+        color: var(--text-muted);
+        margin: 5px 0 0 0;
+        line-height: 1.45;
+    }
+
+    .target-select-row {
         display: flex;
-        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .target-select-row select {
+        flex: 1;
+    }
+
+    .btn-explorer {
+        white-space: nowrap;
+        display: inline-flex;
         align-items: center;
-        margin-bottom: 0.4rem;
+        gap: 4px;
+    }
+
+    .btn-explorer .material-symbols-outlined {
+        font-size: 1.05em;
     }
 
     .input-field {
         width: 100%;
-        box-sizing: border-box;
         padding: 8px 10px;
         background: var(--bg-color);
         color: var(--text-color);
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 25%, transparent);
+        border-radius: 5px;
         font-family: inherit;
         font-size: 0.85rem;
+        line-height: 1.45;
     }
 
     .input-field:focus {
@@ -440,73 +1195,260 @@ import Layout from '../../layouts/Layout.astro';
         border-color: var(--text-color);
     }
 
-    .rules-container {
+    /* テキスト一覧検索ドロワー */
+    .text-explorer-box {
+        border: 1px solid color-mix(in srgb, var(--border-color) 25%, transparent);
+        background: color-mix(in srgb, var(--text-color) 3%, transparent);
+        border-radius: 6px;
+        padding: 10px;
+        margin-bottom: 1.2rem;
+    }
+
+    .explorer-header {
         display: flex;
-        flex-direction: column;
-        gap: 0.8rem;
-    }
-
-    .rule-row {
-        display: flex;
-        gap: 0.8rem;
-        align-items: flex-start;
-        background: rgba(0, 0, 0, 0.04);
-        padding: 0.8rem;
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
-        position: relative;
-    }
-
-    .rule-col {
-        flex: 1;
-    }
-
-    .rule-label {
-        display: block;
-        font-size: 0.65rem;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.75rem;
         font-weight: 700;
-        letter-spacing: 0.08em;
-        color: var(--text-muted);
-        margin-bottom: 4px;
+        margin-bottom: 6px;
     }
 
-    .btn-remove-rule {
+    .btn-icon {
         background: transparent;
         border: none;
         color: var(--text-muted);
-        font-size: 1.4rem;
+        font-size: 1.2rem;
         cursor: pointer;
-        padding: 0 4px;
-        line-height: 1;
-        align-self: center;
     }
 
-    .btn-remove-rule:hover {
-        color: #ef4444;
+    .explorer-list {
+        max-height: 200px;
+        overflow-y: auto;
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    :global(.explorer-item) {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        text-align: left;
+        padding: 6px 8px;
+        border-radius: 2px;
+        border: 1px solid transparent;
+        background: var(--bg-color);
+        color: var(--text-color);
+        cursor: pointer;
+        font-size: 0.78rem;
+    }
+
+    :global(.explorer-item:hover) {
+        border-color: var(--text-color);
+        background: color-mix(in srgb, var(--text-color) 5%, transparent);
+    }
+
+    :global(.explorer-tag) {
+        font-family: monospace;
+        font-size: 0.62rem;
+        font-weight: 700;
+        padding: 1px 4px;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--text-color) 12%, transparent);
+        flex-shrink: 0;
+    }
+
+    :global(.explorer-text) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .explorer-empty {
+        text-align: center;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        padding: 1rem 0;
+    }
+
+    /* ルールカード */
+    .label-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.3rem;
+    }
+
+    .rules-container {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+    }
+
+    :global(.rule-row) {
+        border: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        background: color-mix(in srgb, var(--text-color) 2%, transparent);
+        border-radius: 2px;
+        padding: 0.75rem;
+    }
+
+    :global(.rule-row-top) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 0.55rem;
+    }
+
+    :global(.rule-index-label) {
+        font-family: monospace;
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: var(--text-muted);
+    }
+
+    :global(.rule-match-badge) {
+        font-family: monospace;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        padding: 1px 6px;
+        border-radius: 2px;
+    }
+
+    :global(.rule-match-badge.is-ok) {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    :global(.rule-match-badge.is-warn) {
+        border: 1px dashed var(--text-muted);
+        color: var(--text-muted);
+        background: transparent;
+    }
+
+    :global(.rule-match-badge.is-empty),
+    :global(.rule-match-badge.is-checking) {
+        background: color-mix(in srgb, var(--text-color) 8%, transparent);
+        color: var(--text-muted);
+    }
+
+    :global(.rule-row-tools) {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    :global(.btn-locate-rule) {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        background: transparent;
+        border: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        color: var(--text-muted);
+        border-radius: 3px;
+        font-size: 0.66rem;
+        padding: 2px 6px;
+        cursor: pointer;
+    }
+
+    :global(.btn-locate-rule:hover) {
+        color: var(--text-color);
+        border-color: var(--text-color);
+    }
+
+    :global(.btn-locate-rule .material-symbols-outlined) {
+        font-size: 0.95em;
+    }
+
+    :global(.btn-remove-rule) {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        font-size: 1.25rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 4px;
+    }
+
+    :global(.btn-remove-rule:hover) {
+        color: var(--text-color);
+    }
+
+    :global(.rule-fields) {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    :global(.rule-arrow) {
+        text-align: center;
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        line-height: 1;
+    }
+
+    :global(.rule-label) {
+        display: block;
+        font-size: 0.66rem;
+        font-weight: 700;
+        color: var(--text-muted);
+        margin-bottom: 3px;
+    }
+
+    /* Diffプレビュー */
+    .diff-preview-details {
+        margin-bottom: 1rem;
+        border: 1px solid color-mix(in srgb, var(--border-color) 16%, transparent);
+        border-radius: 5px;
+        padding: 6px 10px;
+        font-size: 0.75rem;
+    }
+
+    .diff-preview-details summary {
+        cursor: pointer;
+        font-weight: 700;
+        color: var(--text-muted);
+    }
+
+    .live-diff-pre {
+        margin: 8px 0 0 0;
+        padding: 8px;
+        background: rgba(0, 0, 0, 0.06);
+        border-radius: 4px;
+        font-family: monospace;
+        font-size: 0.72rem;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 140px;
+        overflow-y: auto;
     }
 
     .form-actions {
         display: flex;
-        align-items: center;
-        gap: 1rem;
-        margin-top: 1.5rem;
+        flex-direction: column;
+        gap: 0.6rem;
     }
 
     .form-status {
-        font-size: 0.78rem;
+        font-size: 0.8rem;
         font-weight: 700;
+        min-height: 1.2em;
     }
 
+    /* ボタン群 */
     .btn-primary {
+        width: 100%;
+        justify-content: center;
         background: var(--text-color);
         color: var(--bg-color);
         border: none;
-        padding: 8px 16px;
+        padding: 11px 16px;
         font-family: inherit;
-        font-size: 0.8rem;
+        font-size: 0.85rem;
         font-weight: 700;
-        letter-spacing: 0.1em;
-        border-radius: 4px;
+        border-radius: 5px;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
@@ -514,26 +1456,22 @@ import Layout from '../../layouts/Layout.astro';
         transition: opacity 0.2s;
     }
 
-    .btn-primary:hover {
-        opacity: 0.85;
-    }
-
-    .btn-primary:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-    }
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
 
     .btn-secondary {
         background: transparent;
         color: var(--text-color);
-        border: 1px solid var(--border-color);
-        padding: 6px 12px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 25%, transparent);
+        padding: 7px 12px;
         font-family: inherit;
-        font-size: 0.75rem;
+        font-size: 0.76rem;
         font-weight: 700;
-        letter-spacing: 0.08em;
-        border-radius: 4px;
+        border-radius: 5px;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
     }
 
     .btn-secondary:hover {
@@ -542,12 +1480,12 @@ import Layout from '../../layouts/Layout.astro';
 
     .btn-small {
         background: transparent;
-        border: 1px solid var(--border-color);
+        border: 1px solid color-mix(in srgb, var(--border-color) 28%, transparent);
         color: var(--text-color);
-        font-size: 0.68rem;
+        font-size: 0.7rem;
         font-weight: 700;
-        padding: 2px 8px;
-        border-radius: 2px;
+        padding: 3px 9px;
+        border-radius: 4px;
         cursor: pointer;
     }
 
@@ -556,116 +1494,299 @@ import Layout from '../../layouts/Layout.astro';
         color: var(--bg-color);
     }
 
+    /* 右カラム：プレビュー */
+    .preview-card {
+        padding: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 80px;
+    }
+
+    .preview-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid color-mix(in srgb, var(--border-color) 16%, transparent);
+        background: color-mix(in srgb, var(--text-color) 3%, transparent);
+    }
+
+    .toolbar-left, .toolbar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .btn-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border-radius: 2px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 25%, transparent);
+        background: var(--bg-color);
+        color: var(--text-muted);
+        font-family: monospace;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .btn-toggle.is-active {
+        background: var(--text-color);
+        border-color: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    .btn-toggle .material-symbols-outlined {
+        font-size: 1.05em;
+    }
+
+    .segmented-control, .list-filters {
+        display: inline-flex;
+        border: 1px solid color-mix(in srgb, var(--border-color) 22%, transparent);
+        border-radius: 5px;
+        overflow: hidden;
+    }
+
+    .seg-btn {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 5px 10px;
+        cursor: pointer;
+    }
+
+    .seg-btn.is-active {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    .btn-icon-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 5px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 22%, transparent);
+        background: var(--bg-color);
+        color: var(--text-color);
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .btn-icon-box:hover {
+        border-color: var(--text-color);
+    }
+
+    .btn-icon-box .material-symbols-outlined {
+        font-size: 1.1rem;
+    }
+
+    .preview-frame-wrapper {
+        position: relative;
+        width: 100%;
+        height: 640px;
+        background: #ffffff;
+    }
+
+    #previewFrame {
+        width: 100%;
+        height: 100%;
+        border: none;
+        display: block;
+    }
+
+    .preview-loading {
+        position: absolute;
+        inset: 0;
+        background: rgba(255, 255, 255, 0.85);
+        color: #111;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        font-weight: 700;
+        z-index: 5;
+    }
+
+    .pick-toast {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--text-color);
+        color: var(--bg-color);
+        padding: 6px 14px;
+        border-radius: 2px;
+        font-family: monospace;
+        font-size: 0.75rem;
+        font-weight: 700;
+        z-index: 20;
+        border: 1px solid var(--bg-color);
+    }
+
+    .preview-statusbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 7px 14px;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        border-top: 1px solid color-mix(in srgb, var(--border-color) 14%, transparent);
+    }
+
+    /* 下部：パッチ一覧 */
+    .patch-list-section {
+        margin-top: 2rem;
+    }
+
     .list-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        border-bottom: 1px dashed var(--border-color);
-        padding-bottom: 0.6rem;
+        flex-wrap: wrap;
+        gap: 1rem;
+        padding-bottom: 0.8rem;
         margin-bottom: 1.2rem;
+        border-bottom: 1px dashed color-mix(in srgb, var(--border-color) 20%, transparent);
     }
 
-    .list-header .card-title {
-        border-bottom: none;
-        padding-bottom: 0;
-        margin-bottom: 0;
+    .list-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
 
     .count-badge {
+        font-family: monospace;
         font-size: 0.75rem;
         font-weight: 700;
-        padding: 1px 6px;
-        border-radius: 10px;
-        background: var(--border-color);
+        padding: 2px 8px;
+        border-radius: 2px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 25%, transparent);
+        background: transparent;
     }
 
-    .patches-list {
+    .patches-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        gap: 1rem;
+    }
+
+    :global(.patch-item) {
+        border: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        border-radius: 2px;
+        padding: 1rem;
+        background: color-mix(in srgb, var(--text-color) 2%, transparent);
         display: flex;
         flex-direction: column;
-        gap: 1rem;
-        max-height: 600px;
-        overflow-y: auto;
     }
 
-    .patch-item {
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
-        padding: 1rem;
-        background: rgba(0, 0, 0, 0.02);
-    }
-
-    .patch-item-header {
+    :global(.patch-item-header) {
         display: flex;
         justify-content: space-between;
         align-items: center;
         margin-bottom: 0.5rem;
     }
 
-    .patch-target-tag {
+    :global(.patch-target-tag) {
+        font-family: monospace;
         font-size: 0.72rem;
         font-weight: 800;
-        letter-spacing: 0.1em;
         background: var(--text-color);
         color: var(--bg-color);
         padding: 2px 8px;
-        border-radius: 2px;
+        border-radius: 3px;
     }
 
-    .btn-delete-patch {
+    :global(.patch-item-actions) {
+        display: flex;
+        gap: 6px;
+    }
+
+    :global(.btn-edit-patch) {
         background: transparent;
-        border: 1px solid #ef4444;
-        color: #ef4444;
-        font-size: 0.62rem;
+        border: 1px solid color-mix(in srgb, var(--border-color) 30%, transparent);
+        color: var(--text-color);
+        font-size: 0.68rem;
         font-weight: 700;
-        padding: 2px 6px;
+        padding: 2px 8px;
+        border-radius: 3px;
+        cursor: pointer;
+    }
+
+    :global(.btn-edit-patch:hover) {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    :global(.btn-delete-patch) {
+        background: transparent;
+        border: 1px solid color-mix(in srgb, var(--border-color) 30%, transparent);
+        color: var(--text-muted);
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 2px 8px;
         border-radius: 2px;
         cursor: pointer;
     }
 
-    .btn-delete-patch:hover {
-        background: #ef4444;
-        color: #fff;
+    :global(.btn-delete-patch:hover) {
+        background: var(--text-color);
+        border-color: var(--text-color);
+        color: var(--bg-color);
     }
 
-    .patch-item-title {
-        font-size: 0.95rem;
+    :global(.patch-item-title) {
+        font-size: 0.92rem;
         font-weight: 700;
         margin-bottom: 0.2rem;
     }
 
-    .patch-item-meta {
-        font-size: 0.68rem;
+    :global(.patch-item-meta) {
+        font-size: 0.7rem;
         color: var(--text-muted);
-        margin-bottom: 0.6rem;
+        margin-bottom: 0.7rem;
     }
 
-    .patch-item-rules {
+    :global(.patch-item-rules) {
         display: flex;
         flex-direction: column;
-        gap: 0.4rem;
-        background: rgba(0, 0, 0, 0.06);
+        gap: 0.45rem;
+        background: color-mix(in srgb, var(--text-color) 4%, transparent);
         padding: 0.6rem;
-        border-radius: 3px;
-        font-size: 0.75rem;
+        border-radius: 4px;
+        font-size: 0.74rem;
     }
 
-    .rule-prev-diff {
+    :global(.rule-prev-diff) {
         white-space: pre-wrap;
         word-break: break-all;
         font-family: monospace;
     }
 
-    .rule-prev-diff.red {
-        color: #ef4444;
+    :global(.rule-prev-diff.red) {
+        color: var(--text-muted);
+        text-decoration: line-through;
     }
 
-    .rule-prev-diff.green {
-        color: #10b981;
+    :global(.rule-prev-diff.green) {
+        color: var(--text-color);
+        font-weight: 700;
     }
 
     .loading-state, .empty-state {
         text-align: center;
-        padding: 2rem 0;
+        padding: 2.5rem 0;
         font-size: 0.85rem;
         color: var(--text-muted);
     }

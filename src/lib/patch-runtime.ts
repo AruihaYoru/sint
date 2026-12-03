@@ -7,57 +7,154 @@
 import { fetchPatches } from './api';
 import type { FilePatch } from './api';
 
+export interface SearchReplaceRule {
+  search: string;
+  replace: string;
+}
+
 export function normalizeCurrentPath(): string {
   if (typeof window === 'undefined') return '';
-  let path = window.location.pathname.replace(/\/$/, '');
+  let path = window.location.pathname.replace(/\/+$/, '');
   if (!path || path === '') return 'index';
-  return path.replace(/^\//, '');
+  return path.replace(/^\/+/, '');
+}
+
+function isSkippableNode(node: Node): boolean {
+  if (
+    node.nodeName === 'SCRIPT' ||
+    node.nodeName === 'STYLE' ||
+    node.nodeName === 'TEXTAREA' ||
+    node.nodeName === 'INPUT' ||
+    node.nodeName === 'NOSCRIPT'
+  ) {
+    return true;
+  }
+  const el = node as HTMLElement;
+  if (el.classList && (el.classList.contains('sint-no-patch') || el.classList.contains('sint-patcher-ui'))) {
+    return true;
+  }
+  return false;
+}
+
+function collapseWs(str: string): string {
+  return str.replace(/\s+/g, ' ').trim();
 }
 
 /**
- * テキストノード内を走査して文字列を安全に置換する
+ * テキストノード内を走査して文字列を安全に置換する（完全一致＋空白正規化フォールバック）
  */
-function replaceTextInNode(node: Node, search: string, replace: string): boolean {
-  let modified = false;
+function replaceTextInNode(node: Node, search: string, replace: string): number {
+  if (!search) return 0;
+  let count = 0;
+
   if (node.nodeType === Node.TEXT_NODE) {
-    if (node.nodeValue && node.nodeValue.includes(search)) {
-      node.nodeValue = node.nodeValue.split(search).join(replace);
-      modified = true;
+    const val = node.nodeValue || '';
+    if (val.includes(search)) {
+      const parts = val.split(search);
+      count += parts.length - 1;
+      node.nodeValue = parts.join(replace);
+    } else {
+      const normSearch = collapseWs(search);
+      const normVal = collapseWs(val);
+      if (normSearch && normVal.includes(normSearch)) {
+        // 前後の改行やインデント空白を保持しつつ置換
+        const leadingWs = val.match(/^\s*/)?.[0] || '';
+        const trailingWs = val.match(/\s*$/)?.[0] || '';
+        const replacedNorm = normVal.split(normSearch).join(replace);
+        node.nodeValue = leadingWs + replacedNorm + trailingWs;
+        count += 1;
+      }
     }
   } else {
-    // 編集エディタ内やスクリプトタグ、スタイルタグは置換対象外
-    if (node.nodeName === 'SCRIPT' || node.nodeName === 'STYLE' || node.nodeName === 'TEXTAREA' || node.nodeName === 'INPUT') {
-      return false;
-    }
-    const el = node as HTMLElement;
-    if (el.classList && el.classList.contains('sint-no-patch')) {
-      return false;
-    }
+    if (isSkippableNode(node)) return 0;
     for (let i = 0; i < node.childNodes.length; i++) {
-      if (replaceTextInNode(node.childNodes[i], search, replace)) {
-        modified = true;
-      }
+      count += replaceTextInNode(node.childNodes[i], search, replace);
     }
   }
-  return modified;
+  return count;
 }
 
 /**
- * パッチ一覧を現在のDOMに適用
+ * 指定ルート配下で検索文字列が何箇所一致するかカウントする
  */
-export function applyPatchesToDOM(patches: FilePatch[]): number {
-  if (typeof document === 'undefined' || !patches || patches.length === 0) return 0;
-  let appliedCount = 0;
+export function countMatchesInRoot(root: Node, search: string): number {
+  if (!search || !root) return 0;
+  let count = 0;
 
-  for (const patch of patches) {
-    if (patch.searchReplace && Array.isArray(patch.searchReplace)) {
-      for (const item of patch.searchReplace) {
-        if (item.search && item.replace !== undefined) {
-          if (replaceTextInNode(document.body, item.search, item.replace)) {
-            appliedCount++;
-          }
+  if (root.nodeType === Node.TEXT_NODE) {
+    const val = root.nodeValue || '';
+    if (val.includes(search)) {
+      return val.split(search).length - 1;
+    }
+    const normSearch = collapseWs(search);
+    const normVal = collapseWs(val);
+    if (normSearch && normVal.includes(normSearch)) {
+      return normVal.split(normSearch).length - 1;
+    }
+    return 0;
+  }
+
+  if (isSkippableNode(root)) return 0;
+  for (let i = 0; i < root.childNodes.length; i++) {
+    count += countMatchesInRoot(root.childNodes[i], search);
+  }
+  return count;
+}
+
+/**
+ * 指定ルート配下で検索文字列を含む親HTMLElement一覧を返す
+ */
+export function findMatchingElements(root: Node, search: string): HTMLElement[] {
+  const results: HTMLElement[] = [];
+  if (!search || !root) return results;
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const val = node.nodeValue || '';
+      const normSearch = collapseWs(search);
+      if (val.includes(search) || (normSearch && collapseWs(val).includes(normSearch))) {
+        if (node.parentElement && !results.includes(node.parentElement)) {
+          results.push(node.parentElement);
         }
       }
+    } else if (!isSkippableNode(node)) {
+      for (let i = 0; i < node.childNodes.length; i++) {
+        walk(node.childNodes[i]);
+      }
+    }
+  };
+  walk(root);
+  return results;
+}
+
+/**
+ * ルール配列を指定ルートDOMに適用して置換箇所数を返す
+ */
+export function applyRulesToRoot(root: Node, rules: SearchReplaceRule[]): number {
+  if (!root || !rules || rules.length === 0) return 0;
+  let appliedCount = 0;
+  for (const item of rules) {
+    if (item.search && item.replace !== undefined) {
+      appliedCount += replaceTextInNode(root, item.search, item.replace);
+    }
+  }
+  return appliedCount;
+}
+
+/**
+ * パッチ一覧を現在のDOMに適用（作成日時の古い順に順次適用）
+ */
+export function applyPatchesToDOM(patches: FilePatch[], targetDoc: Document = document): number {
+  if (!targetDoc?.body || !patches || patches.length === 0) return 0;
+  let appliedCount = 0;
+
+  const sorted = [...patches].sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+
+  for (const patch of sorted) {
+    if (patch.searchReplace && Array.isArray(patch.searchReplace)) {
+      appliedCount += applyRulesToRoot(targetDoc.body, patch.searchReplace);
     }
   }
 
@@ -70,12 +167,14 @@ export function applyPatchesToDOM(patches: FilePatch[]): number {
 export async function initPatchRuntime(): Promise<void> {
   if (typeof window === 'undefined') return;
 
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('nopatch') === '1') return;
+
   const currentPath = normalizeCurrentPath();
   // エディタ画面はパッチ置換をスキップ
   if (currentPath.startsWith('editor')) return;
 
   try {
-    // 該当パス、または全体対象のパッチを取得
     const patches = await fetchPatches(currentPath);
     if (patches && patches.length > 0) {
       applyPatchesToDOM(patches);
