@@ -148,8 +148,9 @@ import Layout from '../../layouts/Layout.astro';
                     <span id="patchCountBadge" class="count-badge">0</span>
                 </div>
                 <div class="list-filters">
+                    <button type="button" id="filterActiveBtn" class="seg-btn is-active">ACTIVE</button>
                     <button type="button" id="filterCurrentBtn" class="seg-btn">CURRENT</button>
-                    <button type="button" id="filterAllBtn" class="seg-btn is-active">ALL</button>
+                    <button type="button" id="filterAllBtn" class="seg-btn">ALL</button>
                 </div>
             </div>
 
@@ -177,7 +178,7 @@ import Layout from '../../layouts/Layout.astro';
     let allSavedPatches: FilePatch[] = [];
     let isPickMode = true;
     let previewMode: 'patched' | 'raw' = 'patched';
-    let listFilter: 'all' | 'current' = 'all';
+    let listFilter: 'active' | 'current' | 'all' = 'active';
 
     // iframe 内の原文スナップショット
     let iframeOriginalSnapshots = new Map<Text, string>();
@@ -226,6 +227,7 @@ import Layout from '../../layouts/Layout.astro';
     const patchesList = document.getElementById('patchesList') as HTMLElement;
     const patchesEmpty = document.getElementById('patchesEmpty') as HTMLElement;
     const patchCountBadge = document.getElementById('patchCountBadge') as HTMLElement;
+    const filterActiveBtn = document.getElementById('filterActiveBtn') as HTMLButtonElement;
     const filterCurrentBtn = document.getElementById('filterCurrentBtn') as HTMLButtonElement;
     const filterAllBtn = document.getElementById('filterAllBtn') as HTMLButtonElement;
 
@@ -860,14 +862,19 @@ import Layout from '../../layouts/Layout.astro';
 
     function renderSavedPatches() {
         const currentKey = normalizeTargetKey(getSelectedTargetPath());
-        const displayPatches = listFilter === 'current'
-            ? allSavedPatches.filter(p => {
+        const activePatches = allSavedPatches.filter(p => !p.appliedAt);
+
+        let displayPatches = allSavedPatches;
+        if (listFilter === 'active') {
+            displayPatches = activePatches;
+        } else if (listFilter === 'current') {
+            displayPatches = activePatches.filter(p => {
                 const k = normalizeTargetKey(p.targetPath);
                 return k === currentKey || k === '*';
-            })
-            : allSavedPatches;
+            });
+        }
 
-        patchCountBadge.textContent = String(displayPatches.length);
+        patchCountBadge.textContent = String(activePatches.length);
 
         if (displayPatches.length === 0) {
             patchesList.style.display = 'none';
@@ -937,9 +944,18 @@ import Layout from '../../layouts/Layout.astro';
         });
     }
 
+    filterActiveBtn?.addEventListener('click', () => {
+        listFilter = 'active';
+        filterActiveBtn.classList.add('is-active');
+        filterCurrentBtn.classList.remove('is-active');
+        filterAllBtn.classList.remove('is-active');
+        renderSavedPatches();
+    });
+
     filterCurrentBtn?.addEventListener('click', () => {
         listFilter = 'current';
         filterCurrentBtn.classList.add('is-active');
+        filterActiveBtn.classList.remove('is-active');
         filterAllBtn.classList.remove('is-active');
         renderSavedPatches();
     });
@@ -947,6 +963,7 @@ import Layout from '../../layouts/Layout.astro';
     filterAllBtn?.addEventListener('click', () => {
         listFilter = 'all';
         filterAllBtn.classList.add('is-active');
+        filterActiveBtn.classList.remove('is-active');
         filterCurrentBtn.classList.remove('is-active');
         renderSavedPatches();
     });
