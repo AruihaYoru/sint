@@ -32,34 +32,19 @@ function runGit(args, cwd) {
   }).trim();
 }
 
-async function markPatchesMerged(apiBaseUrl, patchIds, token, syncSecret) {
-  if (!patchIds || patchIds.length === 0) return;
-  if (!token && !syncSecret) {
-    console.log('[Patch Sync] Skip marking merged on Vercel (no SINT_ADMIN_TOKEN or PATCH_SYNC_SECRET set).');
-    return;
-  }
-
-  const headers = { 'Content-Type': 'application/json' };
-  if (syncSecret) {
-    headers['X-Sync-Secret'] = syncSecret;
-  } else if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
+async function reconcileWithGitHub(apiBaseUrl) {
   try {
-    const res = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/api/patches/mark-merged`, {
+    const res = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/api/patches/reconcile`, {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ ids: patchIds }),
     });
     if (res.ok) {
       const data = await res.json();
-      console.log(`[Patch Sync] Marked ${data.updatedCount || patchIds.length} patch(es) as MERGED on Vercel.`);
+      console.log(`[Patch Sync] Reconciled against GitHub main: ${data.reconciledCount || 0} patch(es) marked MERGED.`);
     } else {
-      console.warn(`[Patch Sync] Could not mark patches merged (HTTP ${res.status}).`);
+      console.warn(`[Patch Sync] Reconcile returned HTTP ${res.status}.`);
     }
   } catch (err) {
-    console.warn(`[Patch Sync] Failed to notify Vercel mark-merged: ${err.message}`);
+    console.warn(`[Patch Sync] Failed to reconcile on Vercel: ${err.message}`);
   }
 }
 
@@ -129,8 +114,10 @@ async function main() {
     console.log(`[Patch Sync] Pushed to origin/${currentBranch} successfully.`);
   }
 
-  // 6. トークン/シークレットがあれば Vercel 上のパッチを MERGED 状態に更新
-  await markPatchesMerged(apiUrl, result.appliedPatchIds, token, syncSecret);
+  // 6. GitHub main 上の実ファイルと照合して Vercel 側の該当パッチを MERGED 状態に更新
+  if (!noPush) {
+    await reconcileWithGitHub(apiUrl);
+  }
 }
 
 main().catch((err) => {
