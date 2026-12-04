@@ -83,10 +83,12 @@ import Layout from '../../layouts/Layout.astro';
 
             if (!result.success) {
                 errorBox.innerHTML = `
-                    <strong>API サーバーとの通信に失敗しました:</strong> ${result.error}<br>
-                    <span style="font-size: 0.85em; opacity: 0.85;">※ローカル起動時は <code>npm run dev</code> で API サーバー（ポート 8000）が動いているか確認してください。</span><br>
+                    <strong>API サーバーとの通信に失敗しました</strong><br>
+                    <span class="error-detail" style="font-size: 0.85em; opacity: 0.85;"></span><br>
                     <button id="retryBtn" class="btn-sm" style="margin-top: 0.8rem; cursor: pointer;">再試行 ↻</button>
                 `;
+                const detail = errorBox.querySelector('.error-detail');
+                if (detail) detail.textContent = result.error || 'NETWORK ERROR';
                 errorBox.style.display = 'block';
                 document.getElementById('retryBtn')?.addEventListener('click', load);
                 return;
