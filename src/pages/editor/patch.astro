@@ -147,13 +147,10 @@ import Layout from '../../layouts/Layout.astro';
                     <h2 class="card-title" style="margin: 0; border: none; padding: 0;">ACTIVE PATCHES</h2>
                     <span id="patchCountBadge" class="count-badge">0</span>
                 </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <button type="button" id="syncGitBtn" class="btn-small" title="GitHub main の実ファイルと照合し、反映済みのパッチを MERGED に更新">SYNC GIT</button>
-                    <div class="list-filters">
-                        <button type="button" id="filterActiveBtn" class="seg-btn is-active">ACTIVE</button>
-                        <button type="button" id="filterCurrentBtn" class="seg-btn">CURRENT</button>
-                        <button type="button" id="filterAllBtn" class="seg-btn">ALL</button>
-                    </div>
+                <div class="list-filters">
+                    <button type="button" id="filterActiveBtn" class="seg-btn is-active">ACTIVE</button>
+                    <button type="button" id="filterCurrentBtn" class="seg-btn">CURRENT</button>
+                    <button type="button" id="filterAllBtn" class="seg-btn">ALL</button>
                 </div>
             </div>
 
@@ -167,7 +164,7 @@ import Layout from '../../layouts/Layout.astro';
 </Layout>
 
 <script>
-    import { getToken, verifySession, fetchPatches, savePatch, deletePatch, reconcilePatchesWithGitHub, type FilePatch } from '../../lib/api';
+    import { getToken, verifySession, fetchPatches, savePatch, deletePatch, type FilePatch } from '../../lib/api';
     import { canPatchFiles } from '../../data/authors';
     import {
         applyPatchesToDOM,
@@ -230,7 +227,6 @@ import Layout from '../../layouts/Layout.astro';
     const patchesList = document.getElementById('patchesList') as HTMLElement;
     const patchesEmpty = document.getElementById('patchesEmpty') as HTMLElement;
     const patchCountBadge = document.getElementById('patchCountBadge') as HTMLElement;
-    const syncGitBtn = document.getElementById('syncGitBtn') as HTMLButtonElement;
     const filterActiveBtn = document.getElementById('filterActiveBtn') as HTMLButtonElement;
     const filterCurrentBtn = document.getElementById('filterCurrentBtn') as HTMLButtonElement;
     const filterAllBtn = document.getElementById('filterAllBtn') as HTMLButtonElement;
@@ -947,20 +943,6 @@ import Layout from '../../layouts/Layout.astro';
             patchesList.appendChild(card);
         });
     }
-
-    syncGitBtn?.addEventListener('click', async () => {
-        syncGitBtn.disabled = true;
-        syncGitBtn.textContent = '...';
-        const res = await reconcilePatchesWithGitHub();
-        syncGitBtn.disabled = false;
-        syncGitBtn.textContent = 'SYNC GIT';
-        if (res.success) {
-            await loadPatches();
-            showToast(`SYNCED: ${res.reconciledCount || 0}`);
-        } else {
-            alert(res.error || '照合に失敗しました');
-        }
-    });
 
     filterActiveBtn?.addEventListener('click', () => {
         listFilter = 'active';
