@@ -8,7 +8,8 @@
                 { "label": "TOP PAGE", "href": "/" },
                 { "label": "クロニクル (Academia.edu)", "href": "https://sint-org.academia.edu/KoheiOkawa", "external": true },
                 { "label": "Docs", "href": "/docs" },
-                { "label": "FAQ / よくある質問", "href": "/faq" }
+                { "label": "FAQ / よくある質問", "href": "/faq" },
+                { "label": "Sponsors / スポンサー", "href": "/sponsors" }
             ]
         },
         {

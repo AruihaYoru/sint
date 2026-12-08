@@ -1,0 +1,137 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+    title="SINT - Sponsors"
+    description="Scratch数論研究会 (SINT) のスポンサーおよび謝辞です。"
+>
+    <!-- ヒーローセクション -->
+    <section class="faq-hero">
+        <h1 class="apply-title reveal-up">SPONSORS</h1>
+        <p class="apply-subtitle reveal-up" data-reveal-delay="0.1s">スポンサー・謝辞</p>
+    </section>
+
+    <!-- スポンサーセクション -->
+    <section class="content-section">
+        <span class="section-num reveal-up">01 / SPONSORS &amp; ACKNOWLEDGEMENTS</span>
+
+        <div class="sponsor-row reveal-up">
+            <a
+                href="https://zulip.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sponsor-logo-link"
+                aria-label="Zulip"
+            >
+                <img
+                    src="/static/zulip-icon-circle.svg"
+                    alt="Zulip"
+                    class="sponsor-logo"
+                    width="72"
+                    height="72"
+                />
+            </a>
+
+            <div class="sponsor-body">
+                <h2 class="sponsor-name">
+                    <a href="https://zulip.com/" target="_blank" rel="noopener noreferrer">
+                        Zulip <span class="material-symbols-outlined" aria-hidden="true">arrow_outward</span>
+                    </a>
+                </h2>
+                <p class="sponsor-en">
+                    Zulip is an organized team chat app designed for efficient communication.
+                </p>
+                <p class="sponsor-ja">
+                    Scratch数論研究会 (SINT) は、研究コミュニケーション基盤として Zulip のスポンサーシップを受けています。
+                </p>
+            </div>
+        </div>
+    </section>
+</Layout>
+
+<style>
+.sponsor-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 2.5rem 0;
+    border-top: 1px solid var(--grid-color);
+    border-bottom: 1px solid var(--grid-color);
+}
+
+@media (min-width: 768px) {
+    .sponsor-row {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 2.5rem;
+    }
+}
+
+.sponsor-logo-link {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 72px;
+    height: 72px;
+    transition: opacity 0.2s ease;
+}
+
+.sponsor-logo-link:hover {
+    opacity: 0.8;
+}
+
+.sponsor-logo {
+    width: 72px;
+    height: 72px;
+    display: block;
+}
+
+.sponsor-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.sponsor-name {
+    font-family: var(--font-en);
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.sponsor-name a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-color);
+    text-decoration: none;
+}
+
+.sponsor-name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.sponsor-name .material-symbols-outlined {
+    font-size: 0.85em;
+    line-height: 1;
+}
+
+.sponsor-en {
+    font-family: var(--font-en);
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: var(--text-color);
+    opacity: 0.9;
+    margin: 0;
+}
+
+.sponsor-ja {
+    font-size: 0.98rem;
+    line-height: 1.8;
+    color: var(--text-color);
+    opacity: 0.78;
+    margin: 0;
+}
+</style>
