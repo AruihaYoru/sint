@@ -59,6 +59,7 @@ export function resolveFilePaths(targetPath, cwd = process.cwd()) {
     return [
       ...collectAstroFiles(path.resolve(cwd, 'src/pages')),
       ...collectAstroFiles(path.resolve(cwd, 'src/components')),
+      ...collectAstroFiles(path.resolve(cwd, 'src/layouts')),
     ];
   }
 
@@ -69,6 +70,8 @@ export function resolveFilePaths(targetPath, cwd = process.cwd()) {
     'mofumofu': 'src/pages/mofumofu.astro',
     'docs': 'src/pages/docs/index.astro',
     'chronicle': 'src/pages/chronicle.astro',
+    'sponsors': 'src/pages/sponsors.astro',
+    'layout': 'src/layouts/Layout.astro',
   };
 
   if (mapping[clean]) {

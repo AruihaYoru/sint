@@ -19,9 +19,21 @@ export function normalizeCurrentPath(): string {
   return path.replace(/^\/+/, '');
 }
 
+function isJsonLdScript(node: Node): boolean {
+  return (
+    node.nodeName === 'SCRIPT' &&
+    (node as HTMLScriptElement).type?.toLowerCase() === 'application/ld+json'
+  );
+}
+
+function getHeadJsonLdScripts(targetDoc: Document): HTMLScriptElement[] {
+  if (!targetDoc?.head) return [];
+  return Array.from(targetDoc.head.querySelectorAll('script[type="application/ld+json"]'));
+}
+
 function isSkippableNode(node: Node): boolean {
   if (
-    node.nodeName === 'SCRIPT' ||
+    (node.nodeName === 'SCRIPT' && !isJsonLdScript(node)) ||
     node.nodeName === 'STYLE' ||
     node.nodeName === 'TEXTAREA' ||
     node.nodeName === 'INPUT' ||
@@ -136,6 +148,18 @@ export function findMatchingElements(root: Node, search: string): HTMLElement[] 
 }
 
 /**
+ * ドキュメント全体（body + head内のJSON-LD）で検索文字列が何箇所一致するかカウントする
+ */
+export function countMatchesInDocument(targetDoc: Document, search: string): number {
+  if (!targetDoc || !search) return 0;
+  let count = targetDoc.body ? countMatchesInRoot(targetDoc.body, search) : 0;
+  for (const script of getHeadJsonLdScripts(targetDoc)) {
+    count += countMatchesInRoot(script, search);
+  }
+  return count;
+}
+
+/**
  * ルール配列を指定ルートDOMに適用して置換箇所数を返す
  */
 export function applyRulesToRoot(root: Node, rules: SearchReplaceRule[]): number {
@@ -145,6 +169,18 @@ export function applyRulesToRoot(root: Node, rules: SearchReplaceRule[]): number
     if (item.search && item.replace !== undefined) {
       appliedCount += replaceTextInNode(root, item.search, item.replace);
     }
+  }
+  return appliedCount;
+}
+
+/**
+ * ルール配列をドキュメント全体（body + head内のJSON-LD）に適用して置換箇所数を返す
+ */
+export function applyRulesToDocument(targetDoc: Document, rules: SearchReplaceRule[]): number {
+  if (!targetDoc || !rules || rules.length === 0) return 0;
+  let appliedCount = targetDoc.body ? applyRulesToRoot(targetDoc.body, rules) : 0;
+  for (const script of getHeadJsonLdScripts(targetDoc)) {
+    appliedCount += applyRulesToRoot(script, rules);
   }
   return appliedCount;
 }
@@ -162,7 +198,7 @@ export function applyPatchesToDOM(patches: FilePatch[], targetDoc: Document = do
 
   for (const patch of sorted) {
     if (patch.searchReplace && Array.isArray(patch.searchReplace)) {
-      appliedCount += applyRulesToRoot(targetDoc.body, patch.searchReplace);
+      appliedCount += applyRulesToDocument(targetDoc, patch.searchReplace);
     }
   }
 

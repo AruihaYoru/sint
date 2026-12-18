@@ -18,6 +18,62 @@ const {
 const siteUrl = "https://sint-org.com";
 const canonicalUrl = new URL(Astro.url.pathname, siteUrl).toString().replace(/\/$/, "");
 const resolvedOgImage = ogImage.startsWith('http') ? ogImage : new URL(ogImage, siteUrl).toString();
+
+const researchOrganizationSchema = JSON.stringify({
+	"@context": "https://schema.org",
+	"@type": "ResearchOrganization",
+	"name": "Scratch Institute of Number Theory",
+	"alternateName": ["SINT", "Scratch数論研究会"],
+	"url": "https://sint-org.com",
+	"description": "周囲の支援が得られず孤立しながらも独自の問いを探求し続ける若年層研究者を対象とし、形式検証言語Lean 4や国際計算基盤を活用した本格研究・国際査読誌への論文投稿を推進する独立系数学研究機関。",
+	"knowsAbout": [
+		"Number Theory",
+		"Spectral Graph Theory",
+		"Ihara Zeta Function",
+		"Multiple Zeta Values",
+		"Formal Verification",
+		"Lean 4"
+	],
+	"sameAs": [
+		"https://zenodo.org/communities/sintxiv/",
+		"https://sint-org.academia.edu/"
+	],
+	"founder": {
+		"@type": "Person",
+		"name": "Kohei Okawa",
+		"alternateName": ["大川航平", "ofutoniniru"],
+		"affiliation": [
+			{
+				"@type": "ResearchOrganization",
+				"name": "Scratch Institute of Number Theory"
+			},
+			{
+				"@type": "ResearchOrganization",
+				"name": "Independent Mathematical Institute",
+				"url": "https://dokusuken.com"
+			}
+		],
+		"sameAs": [
+			"https://researchmap.jp/koheio278",
+			"https://orcid.org/0009-0006-5721-4503",
+			"https://sint-org.academia.edu/KoheiOkawa",
+			"https://numer.ai/~koheiokawa1120",
+			"https://mathhelm.org/u/KoheiOkawa"
+		]
+	},
+	"sponsor": [
+		{
+			"@type": "Organization",
+			"name": "SAIR Foundation",
+			"url": "https://sair.foundation"
+		},
+		{
+			"@type": "Organization",
+			"name": "Zulip",
+			"url": "https://zulip.com"
+		}
+	]
+});
 ---
 
 <!DOCTYPE html>
@@ -44,6 +100,8 @@ const resolvedOgImage = ogImage.startsWith('http') ? ogImage : new URL(ogImage, 
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+
+    <script type="application/ld+json" is:inline set:html={researchOrganizationSchema} />
 
     <!-- ページ固有の head 要素用スロット -->
     <slot name="head" />

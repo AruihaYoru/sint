@@ -50,6 +50,8 @@ import Layout from '../../layouts/Layout.astro';
                                 <option value="apply">TESTAMENT ( /apply )</option>
                                 <option value="mofumofu">MOFUMOFU ( /mofumofu )</option>
                                 <option value="docs">DOCS ( /docs )</option>
+                                <option value="chronicle">CHRONICLE ( /chronicle )</option>
+                                <option value="sponsors">SPONSORS ( /sponsors )</option>
                                 <option value="*">GLOBAL ( * )</option>
                                 <option value="custom">CUSTOM PATH</option>
                             </select>
@@ -114,6 +116,7 @@ import Layout from '../../layouts/Layout.astro';
                         <div class="segmented-control">
                             <button type="button" id="viewPatchedBtn" class="seg-btn is-active">PATCHED</button>
                             <button type="button" id="viewRawBtn" class="seg-btn">RAW</button>
+                            <button type="button" id="viewJsonLdBtn" class="seg-btn">JSON-LD</button>
                         </div>
                     </div>
                     <div class="toolbar-right">
@@ -132,6 +135,7 @@ import Layout from '../../layouts/Layout.astro';
                     </div>
                     <div id="pickToast" class="pick-toast" style="display: none;"></div>
                     <iframe id="previewFrame" title="Live Page Preview" src="/?nopatch=1"></iframe>
+                    <div id="jsonLdPanel" class="jsonld-panel" style="display: none;"></div>
                 </div>
                 <div class="preview-statusbar">
                     <span id="previewUrlLabel">TARGET: /</span>
@@ -168,8 +172,8 @@ import Layout from '../../layouts/Layout.astro';
     import { canPatchFiles } from '../../data/authors';
     import {
         applyPatchesToDOM,
-        applyRulesToRoot,
-        countMatchesInRoot,
+        applyRulesToDocument,
+        countMatchesInDocument,
         findMatchingElements,
         type SearchReplaceRule,
     } from '../../lib/patch-runtime';
@@ -178,6 +182,7 @@ import Layout from '../../layouts/Layout.astro';
     let allSavedPatches: FilePatch[] = [];
     let isPickMode = true;
     let previewMode: 'patched' | 'raw' = 'patched';
+    let isJsonLdView = false;
     let listFilter: 'active' | 'current' | 'all' = 'active';
 
     // iframe 内の原文スナップショット
@@ -206,12 +211,14 @@ import Layout from '../../layouts/Layout.astro';
     const liveDiffPreview = document.getElementById('liveDiffPreview') as HTMLElement;
 
     const previewFrame = document.getElementById('previewFrame') as HTMLIFrameElement;
+    const jsonLdPanel = document.getElementById('jsonLdPanel') as HTMLElement;
     const previewLoadingOverlay = document.getElementById('previewLoadingOverlay') as HTMLElement;
     const previewUrlLabel = document.getElementById('previewUrlLabel') as HTMLElement;
     const previewApplyStats = document.getElementById('previewApplyStats') as HTMLElement;
     const pickModeBtn = document.getElementById('pickModeBtn') as HTMLButtonElement;
     const viewPatchedBtn = document.getElementById('viewPatchedBtn') as HTMLButtonElement;
     const viewRawBtn = document.getElementById('viewRawBtn') as HTMLButtonElement;
+    const viewJsonLdBtn = document.getElementById('viewJsonLdBtn') as HTMLButtonElement;
     const reloadPreviewBtn = document.getElementById('reloadPreviewBtn') as HTMLButtonElement;
     const openLivePageLink = document.getElementById('openLivePageLink') as HTMLAnchorElement;
     const pickToast = document.getElementById('pickToast') as HTMLElement;
@@ -468,6 +475,22 @@ import Layout from '../../layouts/Layout.astro';
         if (doc.body) {
             walk(doc.body);
         }
+        if (doc.head) {
+            doc.head.querySelectorAll('script[type="application/ld+json"]').forEach(scriptEl => {
+                for (let i = 0; i < scriptEl.childNodes.length; i++) {
+                    const child = scriptEl.childNodes[i];
+                    if (child.nodeType === Node.TEXT_NODE) {
+                        const val = child.nodeValue || '';
+                        iframeOriginalSnapshots.set(child as Text, val);
+                        const collapsed = val.replace(/\s+/g, ' ').trim();
+                        if (collapsed.length >= 2 && !seenTexts.has(collapsed)) {
+                            seenTexts.add(collapsed);
+                            extractedTexts.push({ text: collapsed, tag: 'JSON-LD', node: child as Text });
+                        }
+                    }
+                }
+            });
+        }
         renderExplorerList(explorerSearch?.value || '');
     }
 
@@ -525,7 +548,7 @@ import Layout from '../../layouts/Layout.astro';
                 return;
             }
 
-            const count = countMatchesInRoot(doc.body, searchVal);
+            const count = countMatchesInDocument(doc, searchVal);
             if (count > 0) {
                 badge.className = 'rule-match-badge is-ok';
                 badge.textContent = `MATCH: ${count}`;
@@ -537,11 +560,98 @@ import Layout from '../../layouts/Layout.astro';
 
         // 4. 変更後プレビューモードなら入力中ルールもライブ適用！
         if (previewMode === 'patched') {
-            draftApplied = applyRulesToRoot(doc.body, rules);
+            draftApplied = applyRulesToDocument(doc, rules);
             previewApplyStats.textContent = `ACTIVE: ${savedApplied} / DRAFT: ${draftApplied}`;
         } else {
             previewApplyStats.textContent = 'MODE: RAW';
         }
+
+        if (isJsonLdView) {
+            renderJsonLdPanel(doc);
+        }
+    }
+
+    function collectJsonLdStringFields(obj: any, prefix = '', out: { key: string; value: string }[] = []): { key: string; value: string }[] {
+        if (typeof obj === 'string') {
+            if (obj.trim().length > 0) {
+                out.push({ key: prefix || 'value', value: obj });
+            }
+        } else if (Array.isArray(obj)) {
+            obj.forEach((item, idx) => collectJsonLdStringFields(item, `${prefix}[${idx}]`, out));
+        } else if (obj && typeof obj === 'object') {
+            for (const [k, v] of Object.entries(obj)) {
+                if (k === '@context') continue;
+                const nextKey = prefix ? `${prefix}.${k}` : k;
+                collectJsonLdStringFields(v, nextKey, out);
+            }
+        }
+        return out;
+    }
+
+    function renderJsonLdPanel(doc: Document) {
+        if (!jsonLdPanel) return;
+        const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'));
+        if (scripts.length === 0) {
+            jsonLdPanel.innerHTML = '<div class="jsonld-empty">NO JSON-LD FOUND ON THIS PAGE</div>';
+            return;
+        }
+
+        jsonLdPanel.innerHTML = '';
+        scripts.forEach((scriptEl, idx) => {
+            const rawText = scriptEl.textContent || '';
+            const block = document.createElement('div');
+            block.className = 'jsonld-block';
+
+            let parsed: any = null;
+            let isValid = false;
+            try {
+                parsed = JSON.parse(rawText);
+                isValid = true;
+            } catch {
+                isValid = false;
+            }
+
+            const schemaType = parsed?.['@type'] || 'Unknown';
+            const header = document.createElement('div');
+            header.className = 'jsonld-block-header';
+            header.innerHTML = `
+                <span class="jsonld-title">#${idx + 1} @type: ${escapeHtml(String(schemaType))}</span>
+                <span class="jsonld-badge ${isValid ? 'is-valid' : 'is-invalid'}">${isValid ? 'VALID JSON' : 'INVALID JSON'}</span>
+            `;
+            block.appendChild(header);
+
+            if (isValid) {
+                const fields = collectJsonLdStringFields(parsed);
+                if (fields.length > 0) {
+                    const hint = document.createElement('div');
+                    hint.className = 'jsonld-hint';
+                    hint.textContent = 'CLICK VALUE TO ADD AS PATCH RULE:';
+                    block.appendChild(hint);
+
+                    const fieldsWrap = document.createElement('div');
+                    fieldsWrap.className = 'jsonld-fields';
+                    fields.forEach(f => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'jsonld-field-btn';
+                        btn.title = f.value;
+                        btn.innerHTML = `<span class="jsonld-field-key">${escapeHtml(f.key)}</span><span class="jsonld-field-val">${escapeHtml(f.value)}</span>`;
+                        btn.addEventListener('click', () => {
+                            applyPickedTextToForm(f.value);
+                        });
+                        fieldsWrap.appendChild(btn);
+                    });
+                    block.appendChild(fieldsWrap);
+                }
+            }
+
+            const pre = document.createElement('pre');
+            pre.className = 'jsonld-pre';
+            pre.textContent = isValid ? JSON.stringify(parsed, null, 2) : rawText;
+            block.appendChild(pre);
+
+            jsonLdPanel.appendChild(block);
+        });
     }
 
     function updateLiveDiffBox(rules: SearchReplaceRule[]) {
@@ -751,16 +861,35 @@ import Layout from '../../layouts/Layout.astro';
     });
 
     viewPatchedBtn?.addEventListener('click', () => {
+        isJsonLdView = false;
         previewMode = 'patched';
         viewPatchedBtn.classList.add('is-active');
         viewRawBtn.classList.remove('is-active');
+        viewJsonLdBtn.classList.remove('is-active');
+        previewFrame.style.display = 'block';
+        jsonLdPanel.style.display = 'none';
         refreshPreviewAndMatches();
     });
 
     viewRawBtn?.addEventListener('click', () => {
+        isJsonLdView = false;
         previewMode = 'raw';
         viewRawBtn.classList.add('is-active');
         viewPatchedBtn.classList.remove('is-active');
+        viewJsonLdBtn.classList.remove('is-active');
+        previewFrame.style.display = 'block';
+        jsonLdPanel.style.display = 'none';
+        refreshPreviewAndMatches();
+    });
+
+    viewJsonLdBtn?.addEventListener('click', () => {
+        isJsonLdView = true;
+        previewMode = 'patched';
+        viewJsonLdBtn.classList.add('is-active');
+        viewPatchedBtn.classList.remove('is-active');
+        viewRawBtn.classList.remove('is-active');
+        previewFrame.style.display = 'none';
+        jsonLdPanel.style.display = 'block';
         refreshPreviewAndMatches();
     });
 
@@ -1625,6 +1754,121 @@ import Layout from '../../layouts/Layout.astro';
         height: 100%;
         border: none;
         display: block;
+    }
+
+    .jsonld-panel {
+        width: 100%;
+        height: 100%;
+        overflow-y: auto;
+        background: var(--bg-color);
+        color: var(--text-color);
+        padding: 1rem;
+        box-sizing: border-box;
+    }
+
+    :global(.jsonld-empty) {
+        padding: 2rem;
+        text-align: center;
+        font-family: monospace;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+
+    :global(.jsonld-block) {
+        border: 1px solid color-mix(in srgb, var(--border-color) 20%, transparent);
+        border-radius: 3px;
+        margin-bottom: 1rem;
+        background: color-mix(in srgb, var(--text-color) 2%, transparent);
+        overflow: hidden;
+    }
+
+    :global(.jsonld-block-header) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid color-mix(in srgb, var(--border-color) 15%, transparent);
+        background: color-mix(in srgb, var(--text-color) 5%, transparent);
+        font-family: monospace;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    :global(.jsonld-badge) {
+        font-size: 0.65rem;
+        padding: 2px 6px;
+        border-radius: 2px;
+        letter-spacing: 0.05em;
+    }
+
+    :global(.jsonld-badge.is-valid) {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    :global(.jsonld-badge.is-invalid) {
+        border: 1px dashed var(--text-color);
+        color: var(--text-color);
+    }
+
+    :global(.jsonld-hint) {
+        font-family: monospace;
+        font-size: 0.66rem;
+        color: var(--text-muted);
+        padding: 0.5rem 0.75rem 0.25rem;
+    }
+
+    :global(.jsonld-fields) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0.25rem 0.75rem 0.75rem;
+        border-bottom: 1px solid color-mix(in srgb, var(--border-color) 12%, transparent);
+    }
+
+    :global(.jsonld-field-btn) {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 3px 8px;
+        border: 1px solid color-mix(in srgb, var(--border-color) 22%, transparent);
+        border-radius: 2px;
+        background: var(--bg-color);
+        color: var(--text-color);
+        font-size: 0.72rem;
+        cursor: pointer;
+        text-align: left;
+    }
+
+    :global(.jsonld-field-btn:hover) {
+        border-color: var(--text-color);
+        background: color-mix(in srgb, var(--text-color) 6%, transparent);
+    }
+
+    :global(.jsonld-field-key) {
+        font-family: monospace;
+        font-size: 0.66rem;
+        color: var(--text-muted);
+        flex-shrink: 0;
+    }
+
+    :global(.jsonld-field-val) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 260px;
+    }
+
+    :global(.jsonld-pre) {
+        margin: 0;
+        padding: 0.75rem;
+        font-family: monospace;
+        font-size: 0.74rem;
+        line-height: 1.45;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
     }
 
     .preview-loading {
