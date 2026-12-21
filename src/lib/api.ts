@@ -30,13 +30,43 @@ export interface FilePatch {
 }
 
 
+export const PROD_API_URL = 'https://api.sint-org.com';
+export const LOCAL_API_URL = 'http://localhost:8000';
+
 export function normalizeApiUrl(url: string): string {
   return url.trim().replace(/\/api\/?$/, '').replace(/\/$/, '');
 }
 
 export function getApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
+    const apiParam = new URLSearchParams(window.location.search).get('api');
+    if (apiParam) {
+      const lower = apiParam.trim().toLowerCase();
+      if (lower === 'prod' || lower === 'production') {
+        localStorage.setItem('sint_api_url', PROD_API_URL);
+        return PROD_API_URL;
+      }
+      if (lower === 'local' || lower === 'reset') {
+        if (lower === 'reset') {
+          localStorage.removeItem('sint_api_url');
+          return PROD_API_URL;
+        }
+        localStorage.setItem('sint_api_url', LOCAL_API_URL);
+        return LOCAL_API_URL;
+      }
+      if (/^https?:\/\//i.test(apiParam)) {
+        const normalized = normalizeApiUrl(apiParam);
+        localStorage.setItem('sint_api_url', normalized);
+        return normalized;
+      }
+    }
+
     const saved = localStorage.getItem('sint_api_url');
+    if (import.meta.env.PUBLIC_API_URL) {
+      const normalized = normalizeApiUrl(import.meta.env.PUBLIC_API_URL);
+      localStorage.setItem('sint_api_url', normalized);
+      return normalized;
+    }
     if (saved) return normalizeApiUrl(saved);
   }
 
@@ -49,11 +79,11 @@ export function getApiBaseUrl(): string {
     // Auto-detect based on current hostname to prevent Mixed Content
     const host = window.location.hostname;
     if (host === 'sint-org.com' || host.endsWith('.sint-org.com') || host.endsWith('.github.io')) {
-      return 'https://api.sint-org.com';
+      return PROD_API_URL;
     }
   }
 
-  return 'http://localhost:8000';
+  return LOCAL_API_URL;
 }
 
 export function setApiBaseUrl(url: string) {

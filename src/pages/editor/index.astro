@@ -18,6 +18,15 @@ import Layout from '../../layouts/Layout.astro';
         </header>
 
         <section class="dash-content">
+            <div id="adminToolbar" class="admin-toolbar" style="display: none;">
+                <div class="admin-filter-group">
+                    <button type="button" class="filter-tab active" data-filter="all">ALL DOCS <span id="countAll" class="tab-count">0</span></button>
+                    <button type="button" class="filter-tab" data-filter="mine">MY DOCS <span id="countMine" class="tab-count">0</span></button>
+                    <button type="button" class="filter-tab" data-filter="others">OTHERS <span id="countOthers" class="tab-count">0</span></button>
+                </div>
+                <input type="text" id="docSearchInput" class="admin-search-input" placeholder="タイトル・Slug・著者で検索..." />
+            </div>
+
             <div id="loading" class="loading-state">LOADING DOCS...</div>
             <div id="errorBox" class="error-box" style="display: none;"></div>
 
@@ -32,9 +41,12 @@ import Layout from '../../layouts/Layout.astro';
 
 <script>
     import { getToken, clearToken, fetchSpecsResult, deleteSpec, verifySession } from '../../lib/api';
-    import { normalizeAuthorId, canEditSpec, canPatchFiles } from '../../data/authors';
+    import { normalizeAuthorId, canEditSpec, canPatchFiles, canManageUsers } from '../../data/authors';
 
     let currentUser: any = null;
+    let allLoadedSpecs: any[] = [];
+    let currentFilter: 'all' | 'mine' | 'others' = 'all';
+    let searchQuery = '';
     try {
         currentUser = JSON.parse(localStorage.getItem('sint_user') || '{}');
     } catch (e) {}
@@ -68,6 +80,152 @@ import Layout from '../../layouts/Layout.astro';
     const errorBox = document.getElementById('errorBox');
     const specListEl = document.getElementById('specList');
     const emptyStateEl = document.getElementById('emptyState');
+    const adminToolbar = document.getElementById('adminToolbar');
+    const docSearchInput = document.getElementById('docSearchInput') as HTMLInputElement | null;
+    const countAllEl = document.getElementById('countAll');
+    const countMineEl = document.getElementById('countMine');
+    const countOthersEl = document.getElementById('countOthers');
+
+    document.querySelectorAll('.filter-tab').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const target = e.currentTarget as HTMLButtonElement;
+            currentFilter = (target.dataset.filter as 'all' | 'mine' | 'others') || 'all';
+            document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+            target.classList.add('active');
+            renderSpecs();
+        });
+    });
+
+    docSearchInput?.addEventListener('input', () => {
+        searchQuery = docSearchInput.value.trim().toLowerCase();
+        renderSpecs();
+    });
+
+    function getSlugOwner(spec: any): string {
+        return spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
+    }
+
+    function renderSpecs() {
+        if (!specListEl || !emptyStateEl) return;
+
+        const myName = currentUser?.username || currentUser?.name;
+        const isAdmin = canManageUsers(currentUser?.role);
+
+        const editableSpecs = allLoadedSpecs.filter(spec => {
+            const slugOwner = getSlugOwner(spec);
+            return canEditSpec(slugOwner, myName, currentUser?.role);
+        });
+
+        const mineCount = editableSpecs.filter(s => canEditSpec(getSlugOwner(s), myName)).length;
+        const othersCount = editableSpecs.length - mineCount;
+
+        if (adminToolbar) {
+            adminToolbar.style.display = isAdmin ? 'flex' : 'none';
+        }
+        if (countAllEl) countAllEl.textContent = String(editableSpecs.length);
+        if (countMineEl) countMineEl.textContent = String(mineCount);
+        if (countOthersEl) countOthersEl.textContent = String(othersCount);
+
+        let filtered = editableSpecs;
+        if (isAdmin) {
+            if (currentFilter === 'mine') {
+                filtered = filtered.filter(s => canEditSpec(getSlugOwner(s), myName));
+            } else if (currentFilter === 'others') {
+                filtered = filtered.filter(s => !canEditSpec(getSlugOwner(s), myName));
+            }
+        }
+
+        if (searchQuery) {
+            filtered = filtered.filter(s => {
+                const owner = getSlugOwner(s);
+                return (
+                    (s.title || '').toLowerCase().includes(searchQuery) ||
+                    (s.slug || '').toLowerCase().includes(searchQuery) ||
+                    (s.author || '').toLowerCase().includes(searchQuery) ||
+                    owner.toLowerCase().includes(searchQuery) ||
+                    (s.specId || '').toLowerCase().includes(searchQuery)
+                );
+            });
+        }
+
+        if (filtered.length === 0) {
+            specListEl.style.display = 'none';
+            emptyStateEl.style.display = 'block';
+            return;
+        }
+
+        emptyStateEl.style.display = 'none';
+        specListEl.innerHTML = '';
+        specListEl.style.display = 'flex';
+
+        filtered.forEach(spec => {
+            const card = document.createElement('div');
+            card.className = 'spec-card';
+            const slugOwner = getSlugOwner(spec);
+            const isMine = canEditSpec(slugOwner, myName);
+
+            const isMembers = spec.visibility === 'members';
+            const visBadge = isMembers
+                ? `<span class="spec-vis-badge members">MEMBERS ONLY</span>`
+                : `<span class="spec-vis-badge public">PUBLIC</span>`;
+            const ownerBadge = !isMine
+                ? `<span class="spec-owner-badge">ADMIN // @${slugOwner}</span>`
+                : '';
+
+            card.innerHTML = `
+                <div class="spec-header">
+                    <div class="spec-meta">
+                        <span class="spec-id">${spec.specId}</span>
+                        <span class="spec-tag">${spec.tag}</span>
+                        ${visBadge}
+                        ${ownerBadge}
+                        <span class="spec-date">${spec.publishedDate}</span>
+                    </div>
+                    <div class="card-actions">
+                        <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
+                        <a href="/editor/edit?slug=${encodeURIComponent(spec.slug)}" class="btn-sm btn-edit">EDIT</a>
+                        <button class="btn-sm btn-danger delete-btn" data-slug="${spec.slug}" data-title="${spec.title}" data-author="${slugOwner}">DELETE</button>
+                    </div>
+                </div>
+                <h3 class="spec-card-title">${spec.title}</h3>
+                <p class="spec-card-desc">${spec.description || 'No description'}</p>
+                <div class="spec-footer">
+                    <span>Slug: <code>/docs/view?slug=${encodeURIComponent(spec.slug)}</code></span>
+                    <span>Author: <strong>${spec.author || slugOwner}</strong></span>
+                </div>
+            `;
+            specListEl.appendChild(card);
+        });
+
+        // Bind delete events
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const target = e.currentTarget as HTMLButtonElement;
+                const slug = target.dataset.slug!;
+                const title = target.dataset.title!;
+                const author = target.dataset.author!;
+                const myName = currentUser?.name || currentUser?.username;
+
+                if (!canEditSpec(author, myName, currentUser?.role)) {
+                    alert(`このDocsは「${author}」名義の記事です。作成者アカウントまたはAdmin権限以外は削除できません。`);
+                    return;
+                }
+
+                if (confirm(`Docs「${title}」(${slug}) を本当に削除しますか？`)) {
+                    target.disabled = true;
+                    target.textContent = 'DELETING...';
+                    const res = await deleteSpec(slug);
+                    if (res.success) {
+                        await load();
+                    } else {
+                        alert('削除に失敗しました: ' + (res.error || ''));
+                        target.disabled = false;
+                        target.textContent = 'DELETE';
+                    }
+                }
+            });
+        });
+    }
 
     async function load() {
         if (!loadingEl || !specListEl || !emptyStateEl || !errorBox) return;
@@ -94,86 +252,8 @@ import Layout from '../../layouts/Layout.astro';
                 return;
             }
 
-            const specs = result.specs;
-            const myName = currentUser?.username || currentUser?.name;
-
-            // Only show specs owned by the authenticated account
-            const mySpecs = specs.filter(spec => {
-                const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
-                return canEditSpec(slugOwner, myName);
-            });
-
-            if (mySpecs.length === 0) {
-                emptyStateEl.style.display = 'block';
-                return;
-            }
-
-            specListEl.innerHTML = '';
-            specListEl.style.display = 'flex';
-
-            mySpecs.forEach(spec => {
-                const card = document.createElement('div');
-                card.className = 'spec-card';
-                const slugOwner = spec.slug.includes(':') ? spec.slug.split(':')[0] : (spec.author || 'Ofuneko');
-
-                const isMembers = spec.visibility === 'members';
-                const visBadge = isMembers
-                    ? `<span class="spec-vis-badge members">MEMBERS ONLY</span>`
-                    : `<span class="spec-vis-badge public">PUBLIC</span>`;
-
-                card.innerHTML = `
-                    <div class="spec-header">
-                        <div class="spec-meta">
-                            <span class="spec-id">${spec.specId}</span>
-                            <span class="spec-tag">${spec.tag}</span>
-                            ${visBadge}
-                            <span class="spec-date">${spec.publishedDate}</span>
-                        </div>
-                        <div class="card-actions">
-                            <a href="/docs/view?slug=${encodeURIComponent(spec.slug)}" target="_blank" class="btn-sm">VIEW ↗</a>
-                            <a href="/editor/edit?slug=${encodeURIComponent(spec.slug)}" class="btn-sm btn-edit">EDIT</a>
-                            <button class="btn-sm btn-danger delete-btn" data-slug="${spec.slug}" data-title="${spec.title}" data-author="${slugOwner}">DELETE</button>
-                        </div>
-                    </div>
-                    <h3 class="spec-card-title">${spec.title}</h3>
-                    <p class="spec-card-desc">${spec.description || 'No description'}</p>
-                    <div class="spec-footer">
-                        <span>Slug: <code>/docs/view?slug=${encodeURIComponent(spec.slug)}</code></span>
-                        <span>Author: <strong>${spec.author || slugOwner}</strong></span>
-                    </div>
-                `;
-                specListEl.appendChild(card);
-            });
-
-            // Bind delete events
-            document.querySelectorAll('.delete-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    const target = e.currentTarget as HTMLButtonElement;
-                    const slug = target.dataset.slug!;
-                    const title = target.dataset.title!;
-                    const author = target.dataset.author!;
-                    const myName = currentUser?.name || currentUser?.username;
-
-                    if (!canEditSpec(author, myName)) {
-                        alert(`このDocsは「${author}」名義の記事です。作成者アカウント以外は削除できません。`);
-                        return;
-                    }
-
-                    if (confirm(`Docs「${title}」(${slug}) を本当に削除しますか？`)) {
-                        target.disabled = true;
-                        target.textContent = 'DELETING...';
-                        const res = await deleteSpec(slug);
-                        if (res.success) {
-                            await load();
-                        } else {
-                            alert('削除に失敗しました: ' + (res.error || ''));
-                            target.disabled = false;
-                            target.textContent = 'DELETE';
-                        }
-                    }
-                });
-            });
-
+            allLoadedSpecs = result.specs || [];
+            renderSpecs();
         } catch (err: any) {
             if (loadingEl) loadingEl.style.display = 'none';
             if (errorBox) {
@@ -266,6 +346,84 @@ import Layout from '../../layouts/Layout.astro';
 
 .btn-secondary:hover {
     border-color: #111827;
+}
+
+.admin-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding: 0.9rem 1.2rem;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+}
+
+.admin-filter-group {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.filter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    font-family: var(--font-en);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    background: #f9fafb;
+    color: #4b5563;
+    border: 1px solid #d1d5db;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.filter-tab:hover {
+    border-color: #111827;
+    color: #111827;
+}
+
+.filter-tab.active {
+    background: #111827;
+    color: #ffffff;
+    border-color: #111827;
+}
+
+.tab-count {
+    font-family: monospace;
+    font-size: 0.72rem;
+    opacity: 0.8;
+}
+
+.admin-search-input {
+    min-width: 240px;
+    flex: 1;
+    max-width: 340px;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid #d1d5db;
+    font-size: 0.85rem;
+    color: #111827;
+    background: #ffffff;
+}
+
+.admin-search-input:focus {
+    outline: none;
+    border-color: #111827;
+}
+
+.spec-owner-badge {
+    font-family: monospace;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 0.2rem 0.55rem;
+    background: #111827;
+    color: #ffffff;
+    border-radius: 2px;
 }
 
 .spec-list {

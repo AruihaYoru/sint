@@ -111,7 +111,7 @@ import KatexLoader from '../../components/KatexLoader.astro';
 <script>
     import { marked } from 'marked';
     import { getToken, fetchSpecBySlug, saveSpec, verifySession, fetchAuthors } from '../../lib/api';
-    import { canEditSpec } from '../../data/authors';
+    import { canEditSpec, canManageUsers } from '../../data/authors';
 
     let currentUser: any = null;
     try {
@@ -202,10 +202,38 @@ import KatexLoader from '../../components/KatexLoader.astro';
             ? spec.slug.split(':')[0]
             : (spec.author || 'Ofuneko');
 
-        const allowed = canEditSpec(slugOwner, myName);
+        const isOwner = canEditSpec(slugOwner, myName);
+        const isAdmin = canManageUsers(currentUser?.role);
+        const allowed = isOwner || isAdmin;
+
+        if (allowed) {
+            specIdInput.disabled = false;
+            tagInput.disabled = false;
+            titleInput.disabled = false;
+            descInput.disabled = false;
+            authorInput.disabled = false;
+            authorInput.readOnly = !isAdmin;
+            dateInput.disabled = false;
+            contentInput.disabled = false;
+            if (visPublic) visPublic.disabled = false;
+            if (visMembers) visMembers.disabled = false;
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'SAVE DOC';
+            saveBtn.style.opacity = '';
+            saveBtn.style.cursor = '';
+            saveBtn.title = '';
+
+            if (!isOwner && isAdmin) {
+                statusMsg.className = 'status-msg info';
+                statusMsg.innerHTML = `<strong>ADMIN ACCESS</strong> // 「<strong>${slugOwner}</strong>」名義の記事（<code>${spec.slug}</code>）を管理者権限で編集中です。`;
+                statusMsg.style.display = 'block';
+            }
+            return;
+        }
+
         if (!allowed) {
             statusMsg.className = 'status-msg error';
-            statusMsg.innerHTML = `<strong>🔒 編集権限がありません</strong><br>このDocsは「<strong>${slugOwner}</strong>」アカウント名義の記事（?slug=${spec.slug}）です。作成者本人アカウント（${slugOwner}）でのみ編集・改訂・保存が可能です。`;
+            statusMsg.innerHTML = `<strong>🔒 編集権限がありません</strong><br>このDocsは「<strong>${slugOwner}</strong>」アカウント名義の記事（?slug=${spec.slug}）です。作成者本人アカウント（${slugOwner}）またはAdmin権限でのみ編集・改訂・保存が可能です。`;
             statusMsg.style.display = 'block';
 
             specIdInput.disabled = true;
@@ -386,8 +414,8 @@ import KatexLoader from '../../components/KatexLoader.astro';
         if (!isNew && editSlug) {
             slug = editSlug;
             const slugOwner = editSlug.includes(':') ? editSlug.split(':')[0] : (loadedSpec?.author || 'Ofuneko');
-            if (!canEditSpec(slugOwner, myUsername)) {
-                alert(`このDocsは「${slugOwner}」アカウント名義の記事です。作成者アカウント以外は編集・保存できません。`);
+            if (!canEditSpec(slugOwner, myUsername, currentUser?.role)) {
+                alert(`このDocsは「${slugOwner}」アカウント名義の記事です。作成者アカウントまたはAdmin権限以外は編集・保存できません。`);
                 return;
             }
         } else {
@@ -788,5 +816,11 @@ import KatexLoader from '../../components/KatexLoader.astro';
     background: #fef2f2;
     color: #b91c1c;
     border: 1px solid #fecaca;
+}
+
+.status-msg.info {
+    background: #f3f4f6;
+    color: #111827;
+    border: 1px solid #d1d5db;
 }
 </style>

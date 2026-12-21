@@ -46,7 +46,7 @@ export async function loadAuthorsFromApi(): Promise<Record<string, Author>> {
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3000);
-        const res = await fetch(`${apiBase}/authors`, { signal: controller.signal });
+        const res = await fetch(`${apiBase}/api/authors`, { signal: controller.signal });
         clearTimeout(timeoutId);
 
         if (res.ok) {
@@ -163,9 +163,14 @@ export function getMemberSequenceId(usernameOrName?: string, explicitMemberId?: 
 export const getMemberId = getMemberSequenceId;
 
 /**
- * 編集権限判定：記事の著者と現在ログイン中のアカウントが一致するか判定
+ * 編集権限判定：記事の著者と現在ログイン中のアカウントが一致するか、または Admin/Root 権限を持つか判定
  */
-export function canEditSpec(specAuthor: string | undefined | null, currentUsernameOrName: string | undefined | null): boolean {
+export function canEditSpec(
+    specAuthor: string | undefined | null,
+    currentUsernameOrName: string | undefined | null,
+    currentUserRole?: string | null
+): boolean {
+    if (currentUserRole && canManageUsers(currentUserRole)) return true;
     if (!specAuthor || !currentUsernameOrName) return false;
     const authorNorm = normalizeAuthorId(specAuthor);
     const userNorm = normalizeAuthorId(currentUsernameOrName);
