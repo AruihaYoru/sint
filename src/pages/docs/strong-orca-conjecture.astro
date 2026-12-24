@@ -1,0 +1,315 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+export const title = "なんかのシャチ（論理的シャチ）を用いてコラッツ系の一種を証明しよう！";
+export const description = "2 等分できるなら n/2、2 で割れず 3 で割れるなら n/3 、2 でも 3 でも割れず 5 で割れるなら n/5、それ以外の n であるなら n mod 10 の値に応じて別々の挙動をするシャチ（Orcinus collatzoides）";
+export const specId = "SPEC-07";
+export const tag = "DISCRETE DYNAMICS";
+export const publishedDate = "2026.12.25";
+export const author = "AruihaYoru";
+
+const faqs = [
+    {
+        q: "ある条件を満たすコラッツ型予想が証明できるのはなぜですか？",
+        a: "縮小則に複数の素数（例えば 2, 3, 5）を組み込んで 1 手あたりの縮約密度を高め、さらに拡大則の定数項の符号などを調整して無限の拡大（2進固定点など）を消去すると、すべての正の整数を有限個の合同式類に分割し、それぞれが元の値より小さくなる有限の停止木が閉じるためです。停止木が閉じれば、強い数学的帰納法だけで全正整数の収束を完全に証明できます。"
+    },
+    {
+        q: "コラッツ予想（3n+1問題）が未解決なのはなぜですか？",
+        a: "コラッツ予想は縮小則が n/2 のみ（1 手で縮約する自然密度は 1/2）であり、奇数に対して 3n+1 を繰り返す構造上、すべての剰余類を元の値未満へ落とす有限の合同式木（停止木）が閉じるかどうかが分かっていないためです。また 2 進整数環における固定点のような構造が解析を難しくしています。"
+    },
+    {
+        q: "複数の素数で割るコラッツ型写像はどのように証明されますか？",
+        a: "例えば 2, 3, 5 の除算則（1 手縮約密度 11/15）と、末尾 1, 3, 7, 9 に対する拡大則（3n+1, 7n-1, 5n+1, 3n-1）を組み合わせた系を (2,3,5) 進木として展開すると、最大法 61440・最大深さ 18 の全 85 葉で木が完全に閉じます。全 85 葉で勾配 A/D < 1 かつ最小代表元 n ≥ 2 で (An+B)/D < n が成り立つため、強い数学的帰納法により任意の正の整数 n ≥ 1 が有限回で 1（サイクル 1 → 4 → 2 → 1）に到達します。"
+    }
+];
+
+const toc = [
+    { id: "world-setting", label: "問題設定と写像の定義" },
+    { id: "why-strong", label: "なぜ「強い」のか：弱化枝・隔離壁の撤廃" },
+    { id: "tree-closure", label: "85個の(2,3,5)進合同式類による分割" },
+    { id: "main-proof", label: "主定理の完全な証明" },
+    { id: "peak-bound", label: "最大到達ピークの厳密上界 105/4" },
+    { id: "markov-chain", label: "mod 30 既約剰余類上の 8 状態マルコフ連鎖" },
+    { id: "trajectory-examples", label: "軌道追跡と具象例" },
+    { id: "closing-remarks", label: "結語：コラッツ系における証明可能性の境界" }
+];
+---
+
+<DocsLayout
+    title={title}
+    description={description}
+    specId={specId}
+    tag={tag}
+    publishedDate={publishedDate}
+    author={author}
+    faqs={faqs}
+    toc={toc}
+>
+
+    <!-- ==================== 導入 ==================== -->
+    <p>
+        コラッツ予想（$3n+1$ 問題）は、初等的な定義を持ちながら半世紀以上もの間、誰にも解かれていない未解決問題です。
+		コラッツと似たようなルールであっても「全ての整数が $1$ に帰還するように振舞う」場合、証明はコラッツ予想と同様に困難であるとも考えられますが、実際にはそうではありません。
+        縮小と拡大の構造が噛み合う系であれば、弱ブレーキを廃し、倍率 $3 \sim 7$ 倍の跳躍と拡大域への再突入を許したとしても、すべての正の整数が必ず $1$ に帰還することを証明できます。
+    </p>
+    <p>
+        本稿では、3 素数型の無ブレーキ・コラッツ系「<strong>論理的シャチ予想</strong>」を定式化し、85 葉の $(2,3,5)$ 進木閉包と強い数学的帰納法による証明、ピークの厳密上界 $105/4$、および $\bmod 30$ 上の 8 状態マルコフ連鎖によるエルゴード解析を行います。
+    </p>
+    <span style="height:2rem"></span> <!-- なーんか　<br>連打ってもうすごい前の文化だよな -->
+
+    <!-- ==================== 問題設定 ==================== -->
+    <section class="docs-section" id="world-setting">
+        <span class="docs-section-label reveal-up">01 / PROBLEM & DEFINITION</span>
+        <h2 class="docs-section-heading reveal-up">問題設定と写像の定義</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                広い海を泳ぐ $n$ 頭のシャチ（学名が<em>Orcinus collatzoides</em>！）の群れを考えます。群れは毎日、その頭数 $n \ge 1$ に応じて次の 4 つの規則のいずれかに従って分裂または合流します。
+            </p>
+            <ul>
+                <li><strong>2 等分できる群れ（$2 \mid n$）：</strong>群れはきれいに 2 つへ分かれ、片方の $n/2$ 頭を追う。</li>
+                <li><strong>2 では割れず 3 で割れる群れ（$3 \mid n,\ 2 \nmid n$）：</strong>3 つの小隊へ散開し、$n/3$ 頭となる。</li>
+                <li><strong>2 でも 3 でも割れず 5 で割れる群れ（$5 \mid n,\ \gcd(n, 6) = 1$）：</strong>5 手に分かれて狩りを始め、$n/5$ 頭となる。</li>
+                <li><strong>どの等分もできない精鋭群（$\gcd(n, 30) = 1$）：</strong>群れの末尾の数字（$n \bmod 10$）に応じて近くの群れと合流する。末尾 $1$ なら $3n+1$ 頭、末尾 $3$ なら $7n-1$ 頭、末尾 $7$ なら $5n+1$ 頭、末尾 $9$ なら $3n-1$ 頭となる。</li>
+            </ul>
+            <p>
+                この遷移規則を写像 $T : \mathbb{N} \to \mathbb{N}$ として厳密に定義すると、
+            </p>
+
+            $$T(n) = \begin{cases}
+            n/2 & (2 \mid n) \\
+            n/3 & (3 \mid n,\ 2 \nmid n) \\
+            n/5 & (5 \mid n,\ \gcd(n, 6) = 1) \\
+            3n + 1 & (\gcd(n, 30) = 1,\ n \equiv 1 \pmod{10}) \\
+            7n - 1 & (\gcd(n, 30) = 1,\ n \equiv 3 \pmod{10}) \\
+            5n + 1 & (\gcd(n, 30) = 1,\ n \equiv 7 \pmod{10}) \\
+            3n - 1 & (\gcd(n, 30) = 1,\ n \equiv 9 \pmod{10})
+            \end{cases}$$
+
+            <p>
+                問いは単純です。最初がどんな大群 $n \ge 1$ であっても、このルールを繰り返せば必ずいつか最後の「孤独な 1 頭のシャチ（$1 \to 4 \to 2 \to 1$）」にたどり着くでしょうか。
+				<br>
+				（シャチである必要性/10...🤔）
+            </p>
+        </div>
+
+        <aside class="docs-callout reveal-up" is:raw>
+            <span class="docs-callout-label">MAIN THEOREM // 論理的シャチ予想（主定理）</span>
+            <p style="margin: 0;">
+                任意の正の整数 $n \ge 1$ に対して有限の整数 $k \ge 0$ が存在し、$T^k(n) = 1$ が成り立つ。<br>
+                したがって非自明なサイクルは存在せず、終着サイクルは本家コラッツ予想と同じ $1 \to 4 \to 2 \to 1$ のみである。
+            </p>
+        </aside>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== なぜ強いのか ==================== -->
+    <section class="docs-section" id="why-strong">
+        <span class="docs-section-label reveal-up">02 / DESIGN OF STRENGTH</span>
+        <h2 class="docs-section-heading reveal-up">なぜ「強い」のか：弱化枝・隔離壁の撤廃</h2><!-- シャチは強いQ.E.D. -->
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                「証明できるコラッツ型写像」を作るだけなら、縮小しやすい規則や実質的に値が増えないブレーキ枝を混ぜれば比較的容易に構成できます。本稿を書き始めた当初の弱い論理的シャチ（<em>Orcinus collatzoides debilis</em>...🤔） $\bmod 6$ モデル（17 葉）では、$n \equiv 5 \pmod 6$ に $n - 1$ という直結ブレーキを置いており、しかも $3 \nmid n$ が不変集合になるため強枝 $5n - 1$ を軌道中 1 回しか踏めませんでした。
+            </p>
+            <p>
+                より強いコラッツ系として意味を持たせるためには、次の 2 つの制約をともに外す必要があります。
+            </p>
+            <ol>
+                <li>
+                    <strong>弱ブレーキの撤廃：</strong>縮小則は素数除算 $n/2, n/3, n/5$ のみに限定し、拡大枝に $n \pm 1$ や定数加算を入れない。最小の拡大枝でも $3n \pm 1$、最大では $7n - 1$ となる。
+                </li>
+                <li>
+                    <strong>隔離壁の撤廃：</strong>$\gcd(n, 30) = 1$ の領域への再突入を許し、軌道中で何度でも $7n - 1$ や $5n + 1$ の跳躍を踏めるようにする。
+                </li>
+            </ol>
+            <p>
+                それにもかかわらず発散が起きない理由は、拡大枝の定数項の符号を末尾 $(1, 3, 7, 9)$ に対して $(+1, -1, +1, -1)$ と交互に設計している点にあります。この交互設計によって、コラッツ予想における 2 進固定点 $x^* = -1$ のような無限拡大トラップが消滅し、任意の剰余類はやがて $2, 3, 5$ の倍数へと叩き落とされます。実際、$n \equiv 11, 91 \pmod{120}$ の軌道では $3n+1 \to /2 \to 5n+1 \to /2 \to 7n-1$ と 3 種の拡大枝を連続通過して約 $26.25$ 倍のピークへ登った直後、$D_2, D_3, D_5$ の連続除算によって一気に元の値未満へ崩落します。
+            </p>
+        </div>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== 補題1 ==================== -->
+    <section class="docs-section" id="tree-closure">
+        <span class="docs-section-label reveal-up">03 / (2,3,5)-ADIC TREE CLOSURE</span>
+        <h2 class="docs-section-heading reveal-up">85 個の $(2,3,5)$ 進合同式類による分割</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                証明の核は、コラッツ予想では閉じるかどうかすら分からない「有限停止木」が、この系では明確に閉じるという事実にあります。
+            </p>
+        </div>
+
+        <aside class="docs-callout reveal-up" is:raw>
+            <span class="docs-callout-label">LEMMA 1 // 上位 3 葉と $\bmod 60 \sim \bmod 61440$ の木閉包</span>
+            <p style="margin: 0 0 0.75rem 0;">
+                素因数 $2, 3, 5$ の判定順に従って、まず次の 3 葉だけで全整数の自然密度 $\frac{1}{2} + \frac{1}{6} + \frac{1}{15} = \frac{11}{15}$ が 1 手で縮約する。
+            </p>
+            <ul style="margin: 0 0 0.75rem 0;">
+                <li>$2 \mid n \implies T^1(n) = n/2 &lt; n \quad (n \ge 2)$</li>
+                <li>$3 \mid n,\ 2 \nmid n \implies T^1(n) = n/3 &lt; n \quad (n \ge 3)$</li>
+                <li>$5 \mid n,\ \gcd(n, 6) = 1$（すなわち $n \equiv 5, 25 \pmod{30}$）$\implies T^1(n) = n/5 &lt; n \quad (n \ge 5)$</li>
+            </ul>
+            <p style="margin: 0;">
+                残る既約剰余類 $\gcd(n, 30) = 1$（8 類・自然密度 $\frac{4}{15}$）を、除算優先順位 $2 \to 3 \to 5$ を厳密に守りながら $(2,3,5)$ 進木として展開すると、最小法 $M_{\min} = 60$、最大法 $M_{\max} = 61440 = 2^{12} \cdot 3 \cdot 5$、82 葉の最小公倍数 $L = 184320 = 2^{12} \cdot 3^2 \cdot 5$、最大深さ $k = 18$ で木が完全に閉じる（上位 3 葉と合わせて全 85 葉）。
+            </p>
+        </aside>
+
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                コラッツ予想で 1 手に縮約する自然密度は $1/2$ に過ぎませんが、論理的シャチ写像では $11/15 \approx 73.3\%$ に達します。この高い縮約密度と定数項符号の交互設計が噛み合うことで、どれだけ深い枝であっても有限回の分岐のうちに勾配 $A/D &lt; 1$ の葉へと必ず到達するのです。
+            </p>
+        </div>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== 主定理の証明 ==================== -->
+    <section class="docs-section" id="main-proof">
+        <span class="docs-section-label reveal-up">04 / RIGOROUS PROOF</span>
+        <h2 class="docs-section-heading reveal-up">主定理の完全な証明</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                補題 1 により正整数全体の分割が手に入ったことで、主定理の証明は強い数学的帰納法によって極めて簡潔に完結します。
+            </p>
+
+            <p>
+                <strong>証明：</strong><br>
+                $n = 1$ のときは $T^0(1) = 1$ により直ちに成立する（軌道は $1 \to 4 \to 2 \to 1$）。
+            </p>
+            <p>
+                次に $n \ge 2$ とし、$1, 2, \dots, n - 1$ のすべてについて定理が成立すると仮定する（強い数学的帰納法）。
+                補題 1 の全 85 個の合同式類はどの 2 つも互いに素であり、上位 3 葉の密度和は $11/15$、残る 82 葉の密度和は
+                $$\frac{49152}{184320} = \frac{4}{15}$$
+                であるため、全密度の和は厳密に $1$ である。したがって $n \ge 2$ は必ずただ 1 つの葉に属し、その葉の深さ $k \ge 1$ において $T^k(n) = (An + B)/D$ と表される。
+            </p>
+            <p>
+                全 85 葉のいずれも勾配が $A/D &lt; 1$（すなわち $D - A &gt; 0$）を満たす。さらに、$\gcd(n, 30) = 1$ 側の先頭葉である $n \equiv 1 \pmod{60}$（第 4 葉、$(3n+1)/4$）以外の 84 葉では最小の正の代表元 $n = r \ge 2$ において既に $(Ar + B)/D &lt; r$ を満たし、第 4 葉でも $n \ge 2$ ならば $n \ge 61$ となって $(3n+1)/4 &lt; n$ が成り立つ。
+            </p>
+            <p>
+                一次関数
+                $$\frac{An + B}{D} - n = \frac{-(D - A)n + B}{D}$$
+                の傾きは厳密に負であるため、各葉における最小の $n \ge 2$ で負であれば、以降のすべての整数に対して $1 \le T^k(n) &lt; n$ が確定する。
+            </p>
+            <p>
+                帰納法の仮定より $T^k(n)$ は有限回で $1$ に到達するから、$n$ もまた有限回で $1$ に到達する。これにより $1 \to 4 \to 2 \to 1$ 以外の非自明なサイクルが存在しないことも同時に従う。$\square$
+            </p>
+			
+			<p>
+				🤞
+			</p>
+        </div>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== ピーク上界 ==================== -->
+    <section class="docs-section" id="peak-bound">
+        <span class="docs-section-label reveal-up">05 / SHARP PEAK BOUND</span>
+        <h2 class="docs-section-heading reveal-up">最大到達ピークの厳密上界 $105/4$</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                収束が保証されたなら、次に問うべきは「軌道は途中でどれほど大きく膨張しうるか」という定量的性質です。85 葉の内部経路すべてを走査することで、ピークの厳密な決定論的上界が得られます。
+            </p>
+        </div>
+
+        <aside class="docs-callout reveal-up" is:raw>
+            <span class="docs-callout-label">THEOREM 2 // 最大到達ピークの厳密上界</span>
+            <p style="margin: 0 0 0.75rem 0;">
+                任意の正の整数 $n \ge 1$ とすべての時刻 $t \ge 0$ に対して、次の決定論的評価が成り立つ：
+            </p>
+            $$T^t(n) \le \frac{105n + 45}{4}, \qquad \limsup_{n \to \infty} \max_{t \ge 0} \frac{T^t(n)}{n} = \frac{105}{4} = 26.25.$$
+            <p style="margin: 0;">
+                （全 $n \ge 1$ における最大倍率は $n = 11$ の $300/11 \approx 27.27$、$n \ge 61$ における最大倍率は $n = 91$ の $2400/91 \approx 26.37$ である。）
+            </p>
+        </aside>
+
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                全 85 葉の内部経路に現れる部分積のうち最大の勾配は、系列 $M_1 D_2 M_7 D_2 M_3$（$3n+1 \to /2 \to 5n+1 \to /2 \to 7n-1$）が生む $105/4$ です。さらにすべての内部ノード $(An + B)/D$ について
+                $$(105D - 4A)n + (45D - 4B) \ge 0$$
+                が成り立つため、各葉に到達するまでの任意の中間時刻 $0 \le t \le k$ で $T^t(n) \le (105n + 45)/4$ が成立します。葉に到達した時点では $1 \le T^k(n) &lt; n$ に落ちるため、$n$ に関する帰納法によって以降の全時刻でもこの上界が保持されます。
+            </p>
+            <p>
+                また、無限列 $n \equiv 11 \pmod{120}$ および $n \equiv 91 \pmod{120}$ において、ちょうど第 5 手に $(105n + 45)/4$ が達成されます。したがって上極限 $\limsup_{n \to \infty} \max_{t \ge 0} T^t(n)/n = 105/4$ はこれ以上縮められない厳密値です。
+            </p>
+        </div>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== マルコフ連鎖 ==================== -->
+    <section class="docs-section" id="markov-chain">
+        <span class="docs-section-label reveal-up">06 / ERGODIC DYNAMICS</span>
+        <h2 class="docs-section-heading reveal-up">$\bmod 30$ 既約剰余類上の 8 状態マルコフ連鎖</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                最悪ケースのピークが $26.25$ 倍である一方、典型的な軌道はどれほどの速さで収縮していくのでしょうか。1 回の拡大写像とそれに続くすべての $2, 3, 5$ 除算をまとめた縮約写像を、状態空間
+                $$\Omega = \{1, 7, 11, 13, 17, 19, 23, 29\} \pmod{30}$$
+                上のマルコフ連鎖として考察すると、既約かつ非周期的な $8 \times 8$ 確率遷移行列が得られます。その定常分布は次のように求められます。
+            </p>
+            $$\pi \approx (0.120,\ 0.101,\ 0.085,\ 0.250,\ 0.158,\ 0.064,\ 0.078,\ 0.144)$$
+            <p>
+                注目すべきは、状態 $13 \pmod{30}$ が全拡大ステップの約 $25\%$ を占め、最大の拡大則 $7n - 1$ を軌道中で何度も再点火させている点です。それにもかかわらず、$2, 3, 5$ の協働除算によって 1 サイクルあたり平均 $3.937$ 手で対数サイズ $E[-\Delta \ln n] \approx 1.116$ の強い収縮が働き、エルゴード的な総手数は
+                $$\frac{S(n)}{\ln n} \to \approx 3.527 \qquad \left(10^4 \le n \le 10^5 \text{ の実測平均は } 3.111\right)$$
+                に漸近します。
+            </p>
+        </div>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== 軌道追跡 ==================== -->
+    <section class="docs-section" id="trajectory-examples">
+        <span class="docs-section-label reveal-up">07 / TRAJECTORY EXAMPLES</span>
+        <h2 class="docs-section-heading reveal-up">軌道追跡と具象例</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                主定理および定理 2 の振る舞いを実感するため、ピーク倍率の極値を叩き出す代表例と、比較的長寿命な軌道を実際に追跡します。
+            </p>
+        </div>
+
+        <section class="docs-case reveal-up" is:raw>
+            <div class="docs-case-label">CASE 1：$n = 11$（全 $n \ge 1$ の最大倍率 $27.27$ 倍・10 手）</div>
+            <p>
+                $11 \equiv 11 \pmod{120}$ より、第 5 手で厳密ピーク $(105 \cdot 11 + 45)/4 = 300$ に到達した後、$D_2, D_3, D_5$ の連鎖で一気に $1$ へ崩落する。
+            </p>
+            $$11 \xrightarrow{M_1} 34 \xrightarrow{D_2} 17 \xrightarrow{M_7} 86 \xrightarrow{D_2} 43 \xrightarrow{M_3} \mathbf{300} \xrightarrow{D_2} 150 \xrightarrow{D_2} 75 \xrightarrow{D_3} 25 \xrightarrow{D_5} 5 \xrightarrow{D_5} 1$$
+        </section>
+
+        <section class="docs-case reveal-up" is:raw>
+            <div class="docs-case-label">CASE 2：$n = 10051$（$n \equiv 91 \pmod{120}$・ピーク $263850$・41 手）</div>
+            <p>
+                同じく第 5 手で $(105 \cdot 10051 + 45)/4 = 263850$（$26.251$ 倍）を記録し、直後に $D_2, D_3, D_5, D_5$ の連続除算で $1759$ まで叩き落とされる。
+            </p>
+            $$10051 \to 30154 \to 15077 \to 75386 \to 37693 \to \mathbf{263850} \xrightarrow{/2} 131925 \xrightarrow{/3} 43975 \xrightarrow{/5} 8795 \xrightarrow{/5} 1759 \to \cdots \to 1$$
+        </section>
+
+        <section class="docs-case reveal-up" is:raw>
+            <div class="docs-case-label">CASE 3：$n = 85631$（長寿命軌道・ピーク $642236$・101 手）</div>
+            <p>
+                第 3 手にピーク $642236$（$7.50$ 倍）へ達した後は急激な一撃ではなく、$2$ の除算と $3n \pm 1, 7n - 1$ の再突入を繰り返しながら 101 日目に $1$ 頭へと帰還する。
+            </p>
+        </section>
+    </section>
+
+    <hr class="docs-divider">
+
+    <!-- ==================== 結語 ==================== -->
+    <section class="docs-section" id="closing-remarks">
+        <span class="docs-section-label reveal-up">08 / CLOSING REMARKS</span>
+        <h2 class="docs-section-heading reveal-up">結語：コラッツ系における証明可能性の境界</h2>
+        <div class="docs-prose reveal-up" is:raw>
+            <p>
+                コラッツ予想（$3n+1$）では、縮小に使える素数が $2$ のみ（1 手縮約密度 $1/2$）であり、拡大枝の増大に対抗する有限の停止木が閉じるかどうかすら分かっていません。一方、論理的シャチ予想は拡大枝を $3n \pm 1, 5n+1, 7n-1$ と激しくし、再突入まで許したにもかかわらず、3 素数除算（密度 $11/15$）と定数項符号の交互設計によって 85 葉・最大深さ 18 で完全に木が閉じ、全正整数の収束と厳密なピーク上界がともに証明できました。
+            </p>
+            <p>
+                すなわち、コラッツ系における「証明できる／できない」の境界は、単に拡大倍率の大きさや軌道の激しさにあるのではありません。有限進の合同式木が閉じうるだけの縮約構造とトラップ回避構造を備えているかどうか——まさにそこに、決定論的離散力学系の証明可能性を分ける本質的な境目が横たわっています。
+            </p>
+			<p>
+				Lean（Gemini 4 Helium）はGist🤞 --> <a href="https://gist.github.com/AruihaYoru/3045a05662e017efd458f2cfe9ee3f51" target="_blank" rel="noopener noreferrer">AruihaYoru/Orcinus collatzoidesの生態調査 ↗</a>
+			</p>
+        </div>
+    </section>
+
+</DocsLayout>

@@ -203,6 +203,12 @@
     font-weight: 700;
 }
 
+.docs-prose em {
+    font-family: var(--font-en);
+    font-style: italic;
+    padding: 0 0.2em;
+}
+
 .docs-prose a {
     color: var(--text-color);
     text-decoration: underline;
