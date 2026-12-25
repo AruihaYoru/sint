@@ -32,8 +32,14 @@ const articles = Object.entries(posts)
     </section>
 
     <!-- 記事一覧セクション -->
-    <!-- 記事一覧セクション -->
     <section class="content-section">
+        <div class="maintenance-banner reveal-up" role="status">
+            <span class="maintenance-label">NOTICE // MAINTENANCE</span>
+            <p class="maintenance-text">
+                現在データベースのメンテナンス中です（データは安全に保管されています）　年次報告書はこちらから→ <a href="https://x.gd/xFaIL" target="_blank" rel="noopener noreferrer" class="maintenance-link">https://x.gd/xFaIL</a>
+            </p>
+        </div>
+
         <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 1rem; margin-bottom: 2rem;">
             <div>
                 <span class="section-num reveal-up">01 / ARCHIVES</span>
@@ -158,6 +164,42 @@ const articles = Object.entries(posts)
 </Layout>
 
 <style is:global>
+.maintenance-banner {
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--text-color);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 2.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.maintenance-label {
+    font-family: var(--font-en);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-color);
+}
+
+.maintenance-text {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    color: var(--text-color);
+}
+
+.maintenance-link {
+    color: var(--text-color);
+    text-decoration: underline;
+    word-break: break-all;
+    transition: opacity 0.3s;
+}
+
+.maintenance-link:hover {
+    opacity: 0.7;
+}
+
 .docs-list {
     display: flex;
     flex-direction: column;

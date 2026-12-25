@@ -205,6 +205,35 @@ export function applyPatchesToDOM(patches: FilePatch[], targetDoc: Document = do
   return appliedCount;
 }
 
+const PATCH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const PATCH_CACHE_PREFIX = 'sint_patches_cache_v1:';
+
+function readPatchesCache(key: string): FilePatch[] | null {
+  try {
+    const raw = sessionStorage.getItem(PATCH_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { patches: FilePatch[]; expiresAt: number };
+    if (!parsed || !Array.isArray(parsed.patches) || Date.now() >= parsed.expiresAt) {
+      sessionStorage.removeItem(PATCH_CACHE_PREFIX + key);
+      return null;
+    }
+    return parsed.patches;
+  } catch {
+    return null;
+  }
+}
+
+function writePatchesCache(key: string, patches: FilePatch[]): void {
+  try {
+    sessionStorage.setItem(
+      PATCH_CACHE_PREFIX + key,
+      JSON.stringify({ patches, expiresAt: Date.now() + PATCH_CACHE_TTL_MS })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 /**
  * ページロード時に現在のパスに対応するパッチを取得して適用
  */
@@ -219,7 +248,11 @@ export async function initPatchRuntime(): Promise<void> {
   if (currentPath.startsWith('editor')) return;
 
   try {
-    const patches = await fetchPatches(currentPath, true);
+    let patches = readPatchesCache(currentPath);
+    if (patches === null) {
+      patches = await fetchPatches(currentPath, true);
+      writePatchesCache(currentPath, patches);
+    }
     if (patches && patches.length > 0) {
       applyPatchesToDOM(patches);
     }
