@@ -99,6 +99,40 @@ import '../styles/global.css';
         .bubble.active {
             opacity: 1;
         }
+
+        .theme-switch {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: border-color 0.5s, transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .theme-switch:hover {
+            transform: scale(1.1) rotate(180deg);
+        }
+
+        .theme-switch-inner {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--text-color) 50%, transparent 50%);
+            border: 1px solid var(--text-color);
+            transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.5s, background 0.5s;
+        }
+
+        body.light-theme .theme-switch-inner {
+            transform: rotate(180deg);
+        }
     </style>
 </head>
 <body class="light-theme">

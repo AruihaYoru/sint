@@ -110,11 +110,6 @@ const researchOrganizationSchema = JSON.stringify({
 
     <SintHeader />
 
-    <!-- テーマスイッチ -->
-    <!-- <button class="theme-switch" id="theme-toggle" aria-label="Toggle Theme">
-        <div class="theme-switch-inner"></div>
-    </button> -->
-
     <slot />
 
     <SintFooter />
@@ -123,12 +118,6 @@ const researchOrganizationSchema = JSON.stringify({
     <script is:inline src="/js/text-reveal.js"></script>
     <script is:inline src="/js/scroll-animation.js"></script>
     <script is:inline src="/js/apply-button-animator.js"></script>
-
-    <script is:inline>
-        document.getElementById('theme-toggle')?.addEventListener('click', () => {
-            document.body.classList.toggle('light-theme');
-        });
-    </script>
 
     <!-- Dynamic Patch Runtime -->
     <script>
