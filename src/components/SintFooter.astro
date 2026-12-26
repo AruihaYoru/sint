@@ -32,5 +32,15 @@ const currentYear = new Date().getFullYear();
     </div>
     <div class="footer-bottom">
         &copy; {currentYear} {config.copyright || 'SINT.'}
+        {config.fiscalSponsor && (
+            <span>
+                {' '}{config.fiscalSponsor}{' '}
+                {config.donateUrl && (
+                    <a href={config.donateUrl} target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline;">
+                        {config.donateUrl}
+                    </a>
+                )}
+            </span>
+        )}
     </div>
 </footer>

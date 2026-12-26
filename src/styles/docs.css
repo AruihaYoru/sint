@@ -420,6 +420,8 @@ body.light-theme .docs-callout {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
     padding-top: 3rem;
     margin-top: 5rem;
     border-top: 1px solid var(--border-color);
@@ -473,20 +475,62 @@ body.light-theme .docs-callout {
 
 /* レスポンシブ: 数式のオーバーフロー対策 */
 @media (max-width: 600px) {
+    .docs-article-hero {
+        padding: 14vh 1.25rem 4vh;
+        min-height: 28vh;
+    }
+
+    .docs-toc,
+    .docs-article {
+        padding-left: 1.25rem;
+        padding-right: 1.25rem;
+    }
+
+    .docs-article {
+        padding-top: 48px;
+        padding-bottom: 56px;
+    }
+
     .docs-math-block {
         padding: 1rem 0;
     }
-    
+
     .docs-theorem {
         padding: 1.5rem 1rem;
     }
-    
-    .docs-article-hero .docs-title {
-        font-size: 1.8rem;
+
+    .docs-callout {
+        padding: 1.25rem;
     }
-    
+
+    .docs-article-hero .docs-title {
+        font-size: 1.6rem;
+    }
+
     .docs-section-heading {
-        font-size: 1.4rem;
+        font-size: 1.35rem;
+    }
+
+    .docs-giant-statement {
+        font-size: 1.5rem;
+        padding-left: 1rem;
+    }
+
+    .docs-academic-card {
+        padding: 1.25rem;
+        margin: 3rem 0 2rem;
+    }
+
+    .docs-code-block {
+        padding: 1rem;
+        justify-content: flex-start;
+        text-align: left;
+    }
+
+    .footnote:hover::after {
+        left: auto;
+        right: 0;
+        width: min(250px, 80vw);
     }
 }
 
@@ -609,6 +653,9 @@ body.light-theme .docs-academic-card {
     text-align: center;
     justify-content: center;
     display: flex;
+    overflow-x: auto;
+    max-width: 100%;
+    word-break: break-word;
 }
 
 @media (min-width: 768px) {

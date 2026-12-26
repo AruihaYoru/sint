@@ -58,6 +58,8 @@ body {
     position: relative;
     width: 100%;
     height: 100vh;
+    height: 100svh;
+    min-height: 520px;
     display: flex;
     align-items: flex-end;
     padding: 10vh 8%;
@@ -134,11 +136,12 @@ body {
 }
 
 .hero-title {
-    font-size: 2.8rem;
+    font-size: clamp(1.9rem, 7vw, 2.8rem);
     font-weight: 900;
     line-height: 1.5;
     letter-spacing: -0.02em;
     text-align: left;
+    overflow-wrap: break-word;
 }
 
 @media (min-width: 768px) {
@@ -846,6 +849,9 @@ body.light-theme .sidenav-overlay {
     width: 100%;
     max-width: 450px;
     height: 100%;
+    height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     background-color: var(--bg-color);
     border-left: 1px solid var(--border-color);
     padding: 40px;
@@ -1018,11 +1024,14 @@ body.light-theme .sidenav-overlay {
 .footer-bottom {
     text-align: center;
     font-size: 0.75rem;
+    line-height: 1.8;
     color: var(--text-muted);
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     margin-top: 60px;
     padding-top: 20px;
     border-top: 1px solid var(--grid-color);
+    overflow-wrap: anywhere;
+    word-break: break-word;
     transition: border-color 0.5s;
 }
 
@@ -1588,5 +1597,184 @@ body.light-theme .email-line-ja {
 
 .faq-answer p:last-child {
     margin-bottom: 0;
+}
+
+/* ====================================
+   Responsive Improvements (Mobile / Tablet)
+   ==================================== */
+@media (max-width: 767px) {
+    .sint-framework-header {
+        padding: 16px 20px;
+    }
+
+    .header-logo a {
+        font-size: 1.3rem;
+    }
+
+    .theme-switch {
+        top: 16px;
+        right: 72px;
+        width: 40px;
+        height: 40px;
+    }
+
+    .theme-switch-inner {
+        width: 20px;
+        height: 20px;
+    }
+
+    #hero {
+        padding: 8vh 1.25rem 12vh;
+    }
+
+    .hero-clip-bg {
+        top: -42vh;
+        right: -52vw;
+        width: 110vw;
+        height: 110vw;
+    }
+
+    .hero-tagline {
+        letter-spacing: 0.2em;
+        font-size: 0.75rem;
+    }
+
+    .scroll-indicator {
+        bottom: 20px;
+        right: 1.25rem;
+    }
+
+    .scroll-line-container {
+        height: 48px;
+    }
+
+    .content-section {
+        padding: 72px 1.25rem;
+    }
+
+    .chronicle-section {
+        padding: 64px 1.25rem;
+    }
+
+    .section-text {
+        font-size: 1.2rem;
+        line-height: 1.65;
+    }
+
+    .stat-num {
+        font-size: 2.8rem;
+    }
+
+    .about-desc,
+    .history-desc {
+        font-size: 1rem;
+        line-height: 1.85;
+    }
+
+    .history-block {
+        margin-bottom: 4.5rem;
+    }
+
+    .split-layout {
+        gap: 2.25rem;
+    }
+
+    .conception-section {
+        width: 100%;
+        left: auto;
+        right: auto;
+        margin-left: 0;
+        margin-right: 0;
+        margin-top: 4rem;
+        padding: 20px 1.25rem;
+    }
+
+    .conception-section .history-desc-highlight {
+        font-size: 1.3rem;
+        line-height: 1.65;
+    }
+
+    .sidenav-content {
+        padding: 24px 20px;
+        max-width: 100%;
+    }
+
+    .sidenav-header {
+        margin-bottom: 28px;
+        padding-bottom: 14px;
+    }
+
+    .sidenav-links {
+        gap: 14px;
+    }
+
+    .nav-link {
+        font-size: 1.45rem;
+        gap: 10px;
+    }
+
+    .sint-framework-footer {
+        padding: 56px 1.25rem 32px;
+    }
+
+    .footer-content {
+        gap: 32px;
+        margin-bottom: 40px;
+    }
+
+    .footer-brand-col {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .footer-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px 20px;
+        width: 100%;
+    }
+
+    .footer-bottom {
+        margin-top: 32px;
+        letter-spacing: 0.04em;
+    }
+
+    .apply-action-section {
+        padding: 72px 1.25rem;
+    }
+
+    .apply-button {
+        padding: 18px 32px;
+        font-size: 1.15rem;
+        width: 100%;
+        max-width: 340px;
+    }
+
+    .faq-hero,
+    .chronicle-hero {
+        padding: 16vh 1.25rem 6vh;
+        min-height: 30vh;
+    }
+
+    .faq-item {
+        padding: 2rem 0;
+    }
+
+    .faq-question h3 {
+        font-size: 1.15rem;
+    }
+
+    .email-block-body {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 420px) {
+    .footer-columns {
+        grid-template-columns: 1fr;
+    }
+
+    .nav-link {
+        font-size: 1.25rem;
+    }
 }
 

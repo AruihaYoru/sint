@@ -1,6 +1,8 @@
 {
     "brand": "Scratch Institute of Number Theory",
     "copyright": "SINT. All rights reserved.",
+    "fiscalSponsor": "fiscally sponsored by The Hack Foundation (d.b.a. Hack Club), a 501(c)(3) nonprofit (EIN: 81-2908499) Donate here:",
+    "donateUrl": "https://bit.ly/4k5zl2S",
     "columns": [
         {
             "title": "ABOUT",
